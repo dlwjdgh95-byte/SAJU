@@ -1,6 +1,6 @@
 # 33. 인연 층위(因緣) — 배우자궁·정합 지지·시기 스캔
 
-> **읽는 시점**: 배우자·연애·궁합·인연 시기 질문. 반드시 격국·용신 판정(SKILL.md Step 3-5~7)을 **먼저 끝낸 뒤** 진입한다.
+> **읽는 시점**: 배우자·연애·궁합·인연 시기 질문. 반드시 격국·용신 판정(SKILL.md Step 3.5~7)을 **먼저 끝낸 뒤** 진입한다.
 > 선행 문서: `21_jeokcheonsu_gangyak.md`(강약) · `25_byeongyak.md`(병약·조토불생금) · `22_hapchung_shinsal.md`(합충) · `32_injong.md`(인종)
 > 계산: `scripts/saju_calc.py --inyeon --yongsin <오행> --inyeon-scan <Y0:Y1>`
 
