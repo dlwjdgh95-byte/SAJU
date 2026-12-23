@@ -89,6 +89,27 @@ description: >
 
 ---
 
+## 질문별 짧은 길
+
+대부분의 질문은 Step 0~9 전체가 필요 없다. 먼저 이 표에서 길을 고르고, 표에 없는 문서는 판정이 막힐 때만 연다.
+**그 사람의 판정이 이미 있으면**(명조 카드, 앞선 풀이 문서) 격·용신을 다시 판정하지 않고 거기서 출발한다. 없으면 Step 3~5로 격·용신만 먼저 정하고 온다.
+
+| 질문 | 실행 | 읽기 |
+|---|---|---|
+| 오늘·내일·특정한 날 | `--day 오늘 --yongsin <용신>` | 31번 §6·§7-4, 물상은 38번의 일간·일진 천간 항목 하나 |
+| 좋은 날 고르기·이번 주·날짜 비교 | `--day 오늘:+13 --yongsin <용신>` | 31번 §6·§7-5 |
+| 이번 달·올해·내년 | `--combo-year <연도>` | 31번 §5~§7 |
+| 인연·연애 시기 | `--inyeon-scan`, 날짜까지면 `--day` | 33번 §1·§3·§4·§7 |
+| 두 사람 궁합 | 두 사람 모두 `--birth` | 33번 §6·§7 |
+| 개념·고전·학파 질문 | 없음 | 라우팅 맵의 그 문서 하나 |
+| 처음 보는 사람의 전체 풀이 | Step 0부터 차례로 | 각 Step이 가리키는 문서 |
+
+- **날짜·요일·일진을 암산하지 않는다.** 「오늘」은 `--day 오늘`이 한국 날짜로 잡는다 — 실행 환경의 날짜는 UTC라 한국 아침에는 전날이다 (#56).
+- 출력에 `[이미 섬 — 겹침]`이 붙은 삼합·방합은 그날 「완성된다」고 쓰지 않는다. 이미 선 국에 같은 글자가 겹친 날이다 (#56).
+- 첫 답은 결론 한 줄로 시작한다. 근거와 표는 그 뒤에 둔다.
+
+---
+
 ## 모든 답변 공통 규칙
 
 원국 감명(Step 6)을 거치지 않는 운세·짧은 질문 답에도 그대로 적용한다.
@@ -123,6 +144,8 @@ python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --relate �
 python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --combo "대운:辛未,세운:丙午,월운:庚寅"  # 원국 + 운 간지 여럿 조합 (예: 8+6=14자)
 python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --injong-year 2026  # 세운+월운 인종 시간표
 python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --combo-year 2027 --combo-daewoon 辛未 --brief --json  # 세운+월운 12달 합충 요약표 (한 번에)
+python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M --day 오늘:+13 --yongsin 水,火 --brief --json    # 오늘부터 2주 일진 표 (대운 자동)
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --combo-daewoon 辛未 --day 2026-12-24 --brief --json    # 하루 — 시진 12칸 포함
 python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --inyeon --yongsin 水,土 --yongsin-role 생금
 ```
 
@@ -131,7 +154,7 @@ python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --inyeon --
 | 시간대·출생지·보정 (`--zone`·`--tz`·`--place`·`--longitude`·`--eot`) | 기본값은 서울 시간대 이력·서울 경도·지방평균시. 국외·북한 지역·고정 오프셋·진태양시가 필요하면 `references/36_calc_options.md` §2를 읽는다 |
 | `--zasi next` (기본) / `same` | 子시 정설(23:01부터 익일 일주) / 야자시설(일주는 당일, 시주는 익일 시두법) |
 | `--janggan jangan_ga` (기본) / `wolryul` | 장간 학파 |
-| `--brief` / `--json` | 규범 문장·대형 표를 뺀 요약 / 한 줄 JSON. 운세용 호출(`--relate`·`--combo`·`--combo-year`·`--injong-year`)은 `--brief --json`을 기본으로 붙인다 — 원국 규범 문장이 호출마다 되풀이되지 않는다 |
+| `--brief` / `--json` | 규범 문장·대형 표를 뺀 요약 / 한 줄 JSON. 운세용 호출(`--day`·`--relate`·`--combo`·`--combo-year`·`--injong-year`)은 `--brief --json`을 기본으로 붙인다 — 원국 규범 문장이 호출마다 되풀이되지 않는다 |
 
 **스크립트 출력 후 확인할 것**:
 - `경고`: 서머타임 기간, UTC+8:30 시대, 전환 시각 부근(같은 시각이 두 번 있거나 없음), 절입 2분 이내(천문연 발표값과 ±1분 차이 가능), 절입 ±24시간, 시각 보정으로 일주·시주가 바뀌는 경계 — 해당하면 사용자에게 알리고 양쪽 가능성을 제시한다.
@@ -359,7 +382,7 @@ Step D: 세운 기조를 강화하는 달인가, 완화하는 달인가
 - 세운 기조 안에서 읽는다. 흉 세운의 길 월운은 잠깐 숨통이지 흐름을 뒤집지 않는다.
 - 세운·월운이 동시에 원국의 같은 글자를 합·충하거나, 월운 글자로 삼합·방합이 완성되는 달에 사건이 몰리는 경향이 있다.
 
-월운 출력 형식: `references/27_output_formats.md`. 대중 기간 운세(주간·월간·연간)는 `references/31_unse_narrative.md`를 따르고 학술 감명 포맷과 섞지 않는다.
+월운 출력 형식: `references/27_output_formats.md`. 하루·날 고르기·대중 기간 운세(일간·주간·월간·연간)는 `references/31_unse_narrative.md`를 따르고 학술 감명 포맷과 섞지 않는다.
 
 ---
 

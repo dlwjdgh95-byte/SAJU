@@ -21,6 +21,7 @@ saju_calc.py — 사주팔자 결정론적 계산 스크립트 (saju-expert skil
   python3 saju_calc.py --birth "1999-11-25 20:00" --gender M --place 부산 --eot
   python3 saju_calc.py --birth "1999-10-18 20:00" --lunar --gender M
   python3 saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --combo "대운:辛未,세운:丁未"
+  python3 saju_calc.py --birth "1999-11-25 20:00" --gender M --day 오늘:+13 --brief --json   # 오늘부터 2주 일진 표
   python3 saju_calc.py --year-fortune 2026          # 세운+월운 간지표
   python3 saju_calc.py --birth "..." --gender F --brief --json
 
@@ -1127,43 +1128,148 @@ def combo_report(pillars, spec):
         "⚠️": "3자 조합은 '성립 여부'까지다. 합화(化) 성립은 월령·투간 조건을 22번 §2로 따로 판정한다",
     }
 
+def _unse_line(pillars, layers):
+    """운 층위 [(라벨, 간지), ...] 가운데 마지막 것을 원국·앞 층위에 대입한 한 줄 요약.
+    그 층위가 오기 전에 이미 선 삼합·방합·삼형은 '이미 섬'으로 적는다 — 같은 글자가 겹친 것이지 새로 완성된 것이 아니다 (errata #56)."""
+    labels = ["년", "월", "일", "시"][:len(pillars)]
+    day = pillars[2][0]
+    lab, gz = layers[-1]
+    rep = combo_report(pillars, ",".join(f"{l}:{g}" for l, g in layers))
+    stems = {k: v for k, v in rep["천간 합충(운 개입분)"].items() if f"{lab} 천간" in k}
+    zrel = {}
+    for src, z in [(f"{l}지 {pillars[i][1]}", pillars[i][1]) for i, l in enumerate(labels)] + \
+                  [(f"{l} {g[1]}", g[1]) for l, g in layers[:-1]]:
+        r = zhi_relations(z, gz[1])
+        if r: zrel[src] = r
+    before = combo_relations([(f"{l}지", pillars[i]) for i, l in enumerate(labels)] + list(layers[:-1]))
+    stood = {c["조합"] for c in before["완성"] if isinstance(c, dict)}
+    done = [f'{c["조합"]} — ' + "·".join(f"{k}({v})" for k, v in c["구성"].items())
+            + (" [이미 섬 — 겹침]" if c["조합"] in stood else "")
+            for c in rep["지지 3자 조합"]["완성"]
+            if isinstance(c, dict) and c["성립"] == "운에서 완성" and any(lab in v.split("·") for v in c["구성"].values())]
+    row = {"간지": gz, "십신": f"{gz[0]} {sipsin(day, gz[0])} / {gz[1]} 본기 {sipsin(day, BONGI[gz[1]])}",
+           "일간 운성": unseong(day, gz[1]),
+           "천간 합충": stems or "없음", "지지 관계": zrel or "없음", "3자 완성": done or "없음"}
+    if gz[1] in gongmang(pillars[2]): row["공망"] = "일주 기준"
+    return row
+
 def combo_year(pillars, year, daewoon_gz=None, tz_hours=None, zone="Asia/Seoul"):
     """--combo-year: 세운 + 월운 12달을 원국(+대운)에 한 번에 대입한 요약표.
     달마다 --relate·--combo를 따로 돌리지 않도록 운이 끼어든 관계만 한 줄씩 낸다(원국 분석은 싣지 않는다)."""
-    labels = ["년", "월", "일", "시"][:len(pillars)]
-    day = pillars[2][0]
     sy = sewoon(year)
     base = [("대운", daewoon_gz)] if daewoon_gz else []
-    def line(layers):
-        """layers: [(라벨, 간지), ...] 가운데 마지막 것이 이번에 대입하는 운"""
-        lab, gz = layers[-1]
-        rep = combo_report(pillars, ",".join(f"{l}:{g}" for l, g in layers))
-        stems = {k: v for k, v in rep["천간 합충(운 개입분)"].items() if f"{lab} 천간" in k}
-        zrel = {}
-        for src, z in [(f"{l}지 {pillars[i][1]}", pillars[i][1]) for i, l in enumerate(labels)] + \
-                      [(f"{l} {g[1]}", g[1]) for l, g in layers[:-1]]:
-            r = zhi_relations(z, gz[1])
-            if r: zrel[src] = r
-        done = [f'{c["조합"]} — ' + "·".join(f"{k}({v})" for k, v in c["구성"].items())
-                for c in rep["지지 3자 조합"]["완성"]
-                if isinstance(c, dict) and c["성립"] == "운에서 완성" and any(lab in v for v in c["구성"].values())]
-        row = {"간지": gz, "십신": f"{gz[0]} {sipsin(day, gz[0])} / {gz[1]} 본기 {sipsin(day, BONGI[gz[1]])}",
-               "일간 운성": unseong(day, gz[1]),
-               "천간 합충": stems or "없음", "지지 관계": zrel or "없음", "3자 완성": done or "없음"}
-        if gz[1] in gongmang(pillars[2]): row["공망"] = "일주 기준"
-        return row
     months = []
     for r in wolwoon_table(year, tz_hours, zone):
         row = {"절입": f'{r["jie"]} {r["jie_enter"]}'}
-        row.update(line(base + [("세운", sy), ("월운", r["ganzhi"])]))
+        row.update(_unse_line(pillars, base + [("세운", sy), ("월운", r["ganzhi"])]))
         months.append(row)
     out = {"대상": " / ".join(pillars) + (f" · 대운 {daewoon_gz}" if daewoon_gz else " · 대운 미지정"),
-           "세운": dict({"연도": f"{year}년 (입춘 기준)"}, **line(base + [("세운", sy)])),
+           "세운": dict({"연도": f"{year}년 (입춘 기준)"}, **_unse_line(pillars, base + [("세운", sy)])),
            "월운 12": months,
            "⚠️": "관계의 '성립 여부'까지다 — 길흉은 용신·기신으로 따로 판정하고, 합화(化)는 22번 §2로 본다. "
                  "달 하나를 자세히 보려면 --relate·--combo를 쓴다"}
     if daewoon_gz:
-        out["대운"] = line([("대운", daewoon_gz)])
+        out["대운"] = _unse_line(pillars, [("대운", daewoon_gz)])
+    return out
+
+DAYS_MAX = 62                                             # --day 구간 상한 (두 달)
+WEEKDAY = "월화수목금토일"
+
+def parse_day_spec(spec, today=None):
+    """--day 값 → (첫날, 끝날). '오늘'·'2026-12-24'·'오늘:+13'·'2026-12-24:2027-01-04'.
+    '오늘'은 실행 서버의 날짜가 아니라 한국 날짜다 (서버가 UTC면 한국 아침이 전날로 나온다)."""
+    today = today or datetime.now(timezone(timedelta(hours=9))).date()
+    def one(x, first=None):
+        x = x.strip()
+        if x in ("오늘", "today"): return today
+        if x in ("내일", "tomorrow"): return today + timedelta(days=1)
+        if first and re.fullmatch(r"\+\d{1,3}", x): return first + timedelta(days=int(x))
+        try:
+            return datetime.strptime(x, "%Y-%m-%d").date()
+        except ValueError:
+            sys.exit(f"--day 형식 오류: {spec!r} (예: 오늘, 2026-12-24, 오늘:+13, 2026-12-24:2027-01-04)")
+    head, sep, tail = spec.partition(":")
+    d0 = one(head)
+    d1 = one(tail, d0) if sep else d0
+    if not (YEAR_MIN <= d0.year and d1.year <= YEAR_MAX):
+        sys.exit(f"--day 연도는 {YEAR_MIN}~{YEAR_MAX}년")
+    if not 0 <= (d1 - d0).days < DAYS_MAX:
+        sys.exit(f"--day 구간은 앞날부터 뒷날까지 최대 {DAYS_MAX}일이다: {spec!r}")
+    return d0, d1
+
+def daewoon_on(dw, d):
+    """daewoon() 출력에서 날짜 d의 대운 간지. 첫 대운 전이면 None. 교체일은 start_date에서 10년씩 더한 값(하루 안쪽 오차)."""
+    start = datetime.strptime(dw["start_date"], "%Y-%m-%d")
+    n = math.floor((datetime(d.year, d.month, d.day) - start).total_seconds() / 86400 / 3652.425)
+    return dw["list"][n]["ganzhi"] if 0 <= n < len(dw["list"]) else None
+
+def _day_signs(pillars, gz, yongsin=None):
+    """일진 하나의 신호 이름표 — 28번 §5·33번 §4에서 쓰는 것만. 길흉이 아니라 '무엇이 걸렸나'다.
+    도화·역마·화개는 년지·일지 두 기준을 모두 본다 (한쪽만 보면 빠진다, errata #56)."""
+    g, z = gz
+    day, yz, mz, dz = pillars[2][0], pillars[0][1], pillars[1][1], pillars[2][1]
+    out = []
+    for r in cheongan_relations(day, g):
+        out.append("일간" + r)
+    for lab, base in (("월지", mz), ("일지", dz)):
+        r = zhi_relations(base, z)
+        if "충" in r: out.append(f"{lab} 충" + ("(충개고)" if base in "辰戌丑未" else ""))
+        if "육합" in r: out.append(f"{lab} 육합")
+    for nm, label in (("년살", "도화"), ("역마살", "역마"), ("화개살", "화개")):
+        by = [b for b, base in (("년지", yz), ("일지", dz)) if sibisinsal(base, z) == nm]
+        if by: out.append(f"{label}({'·'.join(by)} 기준)")
+    if z in CHEONEUL[day]: out.append("천을귀인")
+    if z == MUNCHANG[day]: out.append("문창")
+    if z in gongmang(pillars[2]): out.append("공망")
+    if yongsin:
+        hit = [f"천간 {g}"] * (OHENG[g] in yongsin) + [f"지지 {z}"] * (OHENG_Z[z] in yongsin)
+        if hit: out.append("용신 오행: " + "·".join(hit))
+    return out
+
+def day_report(pillars, d0, d1, daewoon_of, yongsin=None, tz_hours=None, zone="Asia/Seoul", longitude=126.978):
+    """--day: 날짜(또는 구간)의 일진을 대운·세운·월운 위에 얹은 표. 간지·요일·절입·층위를 한 번에 고정한다.
+    daewoon_of: 날짜 → 대운 간지 또는 None."""
+    days = []
+    segs = {}
+    for n in range((d1 - d0).days + 1):
+        d = d0 + timedelta(days=n)
+        noon = datetime(d.year, d.month, d.day, 12)
+        t = resolve_time(noon, zone=zone, tz=tz_hours, longitude=longitude)
+        gz = day_pillar(noon)
+        info = month_pillar_info(t["utc"])                # 그날 정오의 월운 — 절입일이면 아래에 시각을 따로 적는다
+        sy = year_pillar(info["jie_year"])
+        wol = month_gan(sy[0], info["month_zhi"]) + info["month_zhi"]
+        dg = daewoon_of(d)
+        layers = ([("대운", dg)] if dg else []) + [("세운", sy), ("월운", wol), ("일운", gz)]
+        show = lambda u: jie_display(utc_to_wall(u, zone, tz_hours))
+        key = f"{wol}월"
+        segs.setdefault(key, {"세운": sy, "대운": dg or "미지정", "기간":
+            f"{info['prev_jie_name']} {show(info['prev_jie_utc']):%Y-%m-%d %H:%M} ~ {info['next_jie_name']} {show(info['next_jie_utc']):%Y-%m-%d %H:%M}"})
+        row = {"날짜": f"{d:%Y-%m-%d}({WEEKDAY[d.weekday()]})", "월운": wol}
+        for u, nm in ((info["prev_jie_utc"], info["prev_jie_name"]), (info["next_jie_utc"], info["next_jie_name"])):
+            if show(u).date() == d:
+                row["절입"] = f"{show(u):%H:%M} {nm} — 이 시각에 월운이 바뀐다" + ("(세운도)" if nm == "입춘" else "") + f". 이 줄은 정오의 {wol}월 기준"
+        if dg != segs[key]["대운"] and dg:
+            row["대운"] = f"{dg} (이 구간 안에서 대운이 바뀐다)"
+        line = {k: v for k, v in _unse_line(pillars, layers).items() if v != "없음" and k != "공망"}
+        row.update(line)
+        sig = _day_signs(pillars, gz, yongsin)
+        if sig: row["신호"] = sig
+        days.append(row)
+    out = {"대상": " / ".join(pillars), "배경": segs, "일진": days}
+    if d0 == d1:                                          # 하루면 시진 12칸까지
+        corr = t["corr_min"]
+        base = datetime(d0.year, d0.month, d0.day)
+        hours = []
+        for i in range(12):
+            st = base + timedelta(minutes=i * 120 - 59 - corr + t["dst_min"])
+            hz = hour_pillar(gz[0], base + timedelta(minutes=i * 120 + 1))[0]
+            hours.append(f"{st:%H:%M}~{st + timedelta(minutes=119):%H:%M} {hz} {sipsin(pillars[2][0], hz[0])}/{sipsin(pillars[2][0], BONGI[hz[1]])}")
+        out["시진"] = hours
+        s0 = base + timedelta(minutes=-59 - corr + t["dst_min"])
+        out["일진 경계"] = f"{s0:%m-%d %H:%M} ~ {s0 + timedelta(minutes=1439):%m-%d %H:%M} (자시 정설, 경도 보정 {corr:+d}분)"
+    out["⚠️"] = ("성립한 관계와 신호까지다 — 길흉·등급은 용신·기신으로 따로 정하고, 한 구간의 모든 날에 같은 기준을 쓴다. "
+                "출력 형식은 31번 §7-4(하루)·§7-5(날 고르기)")
     return out
 
 # ═══════════════════════ 9. 인연 층위 (references/33) ═══════════════════════
@@ -1671,7 +1777,11 @@ def build_parser():
                     help="원국 + 운 간지 여러 개의 삼합·방합·삼형·천간합충 일괄 판정. 예: --combo 대운:辛未,세운:丙午,월운:庚寅")
     ap.add_argument("--combo-year", type=int, metavar="YYYY",
                     help="세운+월운 12달을 원국(+대운)에 한 번에 대입한 요약표 — 달마다 --combo를 돌리지 않는다")
-    ap.add_argument("--combo-daewoon", metavar="干支", help="--combo-year에 함께 대입할 대운 간지 (예: 辛未)")
+    ap.add_argument("--combo-daewoon", metavar="干支", help="--combo-year·--day에 함께 대입할 대운 간지 (예: 辛未)")
+    ap.add_argument("--day", metavar="날짜[:끝날]",
+                    help="일진 표 — 날짜의 대운·세운·월운·일진과 걸린 관계·신호를 한 번에 낸다(하루면 시진까지). "
+                         f"예: 오늘, 2026-12-24, 오늘:+13, 2026-12-24:2027-01-04 (최대 {DAYS_MAX}일). '오늘'은 한국 날짜. "
+                         "대운은 --birth면 자동, --pillars면 --combo-daewoon으로 준다. --yongsin을 주면 용신 오행이 드는 날을 표시한다")
     ap.add_argument("--injong", metavar="支",
                     help="십성 인종 전개 (일간이 필요해 --pillars 또는 --birth와 함께 쓴다 — 원국 교차(4분면)까지 나온다). 지지 하나 또는 간지. 예: --injong 酉")
     ap.add_argument("--injong-year", type=int, metavar="YYYY",
@@ -1712,12 +1822,12 @@ def main(argv=None):
                                   ("--eot", a.eot), ("--no-solar-correction", a.no_solar_correction), ("--zasi", a.zasi != "next")] if on]
     natal = [o for o, on in [("--pillars", a.pillars), ("--birth", a.birth), ("--relate", a.relate), ("--combo", a.combo is not None),
                              ("--injong", a.injong), ("--injong-year", a.injong_year is not None), ("--inyeon", a.inyeon),
-                             ("--combo-year", a.combo_year is not None), ("--combo-daewoon", a.combo_daewoon),
+                             ("--combo-year", a.combo_year is not None), ("--combo-daewoon", a.combo_daewoon), ("--day", a.day),
                              ("--yongsin", a.yongsin), ("--yongsin-role", a.yongsin_role), ("--inyeon-scan", a.inyeon_scan),
                              ("--inyeon-daewoon", a.inyeon_daewoon), ("--inyeon-activity", a.inyeon_activity)] if on]
     place_opts = [o for o, on in [("--place", a.place), ("--zone", a.zone), ("--tz", a.tz is not None)] if on]
     jang = ["--janggan"] if a.janggan != JANGGAN_DEFAULT else []          # 세운표·표 내보내기는 장간표를 쓰지 않는다
-    for opt in ("birth", "place", "zone", "pillars", "relate", "combo", "injong", "yongsin", "inyeon_scan", "inyeon_daewoon", "combo_daewoon"):
+    for opt in ("birth", "place", "zone", "pillars", "relate", "combo", "injong", "yongsin", "inyeon_scan", "inyeon_daewoon", "combo_daewoon", "day"):
         v = getattr(a, opt)
         if v is not None and not v.strip():                 # 빈 값은 옵션을 안 준 것과 같아 보여 조용히 넘어가므로 막는다
             sys.exit(f"--{opt.replace('_', '-')}에 빈 값을 줄 수 없다")
@@ -1744,10 +1854,10 @@ def main(argv=None):
         sys.exit(f"--year-fortune은 세운·월운 표만 낸다 — 원국·출생·장간 옵션({'·'.join(natal + birth_only + jang)})과 함께 쓸 수 없다")
     if a.pillars and birth_only:
         sys.exit(f"--pillars는 주어진 사주만 분석한다(대운 없음) — {'·'.join(birth_only)}는 --birth와 함께 쓴다")
-    if a.pillars and place_opts and a.injong_year is None and a.combo_year is None:
-        sys.exit(f"--pillars에서 {'·'.join(place_opts)}는 --injong-year·--combo-year(월운 절입 시각)와 함께만 쓴다")
-    if a.combo_daewoon and a.combo_year is None:
-        sys.exit("--combo-daewoon은 --combo-year와 함께 쓴다")
+    if a.pillars and place_opts and a.injong_year is None and a.combo_year is None and a.day is None:
+        sys.exit(f"--pillars에서 {'·'.join(place_opts)}는 --injong-year·--combo-year(월운 절입 시각)·--day와 함께만 쓴다")
+    if a.combo_daewoon and a.combo_year is None and a.day is None:
+        sys.exit("--combo-daewoon은 --combo-year·--day와 함께 쓴다")
     if a.year_fortune is not None:
         if ephem is None:
             sys.exit("ephem 미설치: pip install ephem --break-system-packages")
@@ -1778,6 +1888,22 @@ def main(argv=None):
         if ephem is None:
             sys.exit("ephem 미설치: pip install ephem --break-system-packages")
         res = {"pillars": ps, "연간 조합": combo_year(ps, a.combo_year, a.combo_daewoon, getattr(a, "year_tz", a.tz), zone)}
+        if warn: res["경고"] = warn
+        _emit(res, a); return
+    if a.day is not None:                           # 일진 표 전용 — 원국 분석을 되풀이해 싣지 않는다
+        others = [o for o in natal if o not in ("--pillars", "--birth", "--day", "--combo-daewoon", "--yongsin")]
+        if others:
+            sys.exit(f"--day는 일진 표만 낸다 — {'·'.join(others)}와 함께 쓸 수 없다")
+        if ephem is None:
+            sys.exit("ephem 미설치: pip install ephem --break-system-packages")
+        d0, d1 = parse_day_spec(a.day)
+        dw = extra.get("대운")
+        pick = (lambda d: a.combo_daewoon) if a.combo_daewoon else (lambda d: daewoon_on(dw, d)) if dw else (lambda d: None)
+        lon = a.longitude if a.longitude is not None else PLACES[_check_place(a.place)][0]
+        res = {"pillars": ps, "일진 표": day_report(ps, d0, d1, pick, _parse_yongsin(a.yongsin) if a.yongsin else None,
+                                                getattr(a, "year_tz", a.tz), zone, lon)}
+        if not a.combo_daewoon and not dw:
+            warn.append("⚠️ 대운을 주지 않아 대운과의 관계가 빠졌다 — --combo-daewoon으로 줄 것")
         if warn: res["경고"] = warn
         _emit(res, a); return
     res = analyze_pillars(ps)
