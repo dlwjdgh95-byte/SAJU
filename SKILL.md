@@ -133,7 +133,7 @@ description: >
 ## Step 1: 사주팔자·대운 계산 — 반드시 스크립트 실행
 
 ```bash
-pip install ephem korean-lunar-calendar --break-system-packages   # 최초 1회
+pip install ephem korean-lunar-calendar tzdata --break-system-packages   # 최초 1회
 python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M
 python3 scripts/saju_calc.py --birth "1999-10-18 20:00" --lunar --gender M      # 음력 입력
 python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M --place 부산  # 출생지 경도
