@@ -52,8 +52,8 @@ curl -sSL -o scripts/saju_calc.py $R/scripts/saju_calc.py
 # 스크립트가 줄 범위를 함께 내도록 자주 쓰는 자료를 옆에 둔다 (없으면 범위 없이 항목 이름만 나온다)
 for f in johu_wonmun.json 38_mulsang.md; do curl -sSL -o references/$f $R/references/$f; done
 pip install ephem korean-lunar-calendar --break-system-packages   # 최초 1회
-python3 scripts/saju_calc.py --birth "1995-10-29 06:30" --gender M
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯"
+python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌"
 ```
 
 `조후`의 `읽을 곳`이 가리키는 01~10번 파일도 같은 방식으로 `references/`에 받아 두면 줄 범위가 나온다. 판정이 끝난 뒤 `물상 쌍`이 가리키는 38번 항목만 읽는다(원본 SKILL.md Step 6-0).

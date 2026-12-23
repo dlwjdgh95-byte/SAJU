@@ -261,10 +261,10 @@
 
 ```bash
 # 지지 하나 인종 (원국 주면 4분면까지)
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 壬午 辛丑" --injong 酉
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --injong 酉
 
 # 한 해 세운 + 월운 12달 일괄 — "어느 십성이 언제 켜지는가" 시간표
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 壬午 辛丑" --injong-year 2026
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --injong-year 2026
 
 # 운 간지 대입에도 인종이 함께 나온다
 python3 scripts/saju_calc.py --pillars "..." --relate 丁酉

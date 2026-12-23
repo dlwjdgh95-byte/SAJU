@@ -113,17 +113,17 @@ description: >
 
 ```bash
 pip install ephem korean-lunar-calendar --break-system-packages   # 최초 1회
-python3 scripts/saju_calc.py --birth "1995-10-29 06:30" --gender M
-python3 scripts/saju_calc.py --birth "1995-09-06 06:30" --lunar --gender M      # 음력 입력
-python3 scripts/saju_calc.py --birth "1995-10-29 06:30" --gender M --place 부산  # 출생지 경도
-python3 scripts/saju_calc.py --birth "1995-10-29" --gender M                   # 시각 모름 — 시주 없이 3기둥
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯"                     # 사주 직접 입력
+python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M
+python3 scripts/saju_calc.py --birth "1999-10-18 20:00" --lunar --gender M      # 음력 입력
+python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M --place 부산  # 출생지 경도
+python3 scripts/saju_calc.py --birth "1999-11-25" --gender M                   # 시각 모름 — 시주 없이 3기둥
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌"                     # 사주 직접 입력
 python3 scripts/saju_calc.py --year-fortune 2026                                # 세운 + 월운 절입표
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --relate 丙午        # 운 간지 1개를 원국에 대입
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --combo "대운:癸未,세운:丙午,월운:庚寅"  # 원국 + 운 간지 여럿 조합 (예: 8+6=14자)
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --injong-year 2026  # 세운+월운 인종 시간표
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --combo-year 2027 --combo-daewoon 癸未 --brief --json  # 세운+월운 12달 합충 요약표 (한 번에)
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --inyeon --yongsin 水,土 --yongsin-role 생금
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --relate 丙午        # 운 간지 1개를 원국에 대입
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --combo "대운:辛未,세운:丙午,월운:庚寅"  # 원국 + 운 간지 여럿 조합 (예: 8+6=14자)
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --injong-year 2026  # 세운+월운 인종 시간표
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --combo-year 2027 --combo-daewoon 辛未 --brief --json  # 세운+월운 12달 합충 요약표 (한 번에)
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --inyeon --yongsin 水,土 --yongsin-role 생금
 ```
 
 | 옵션 | 뜻 |
@@ -373,4 +373,4 @@ Step D: 세운 기조를 강화하는 달인가, 완화하는 달인가
 - **기간 운세**("이번 주/이번 달/올해"): `31_unse_narrative.md`의 3층 서술(기간 간지 → 십성 인종 → 년지 12신살+관계). 인종은 오행 5조로 묶고 원국 교차 4분면을 거친다. 사고지 기간은 강약이 아니라 개폐로 읽는다 (`32_injong.md`).
 - **인연·궁합**: `33_inyeon.md`. 격국·용신 판정을 먼저 끝낸다. 축별 등급(용신 A / 궁위 B / 띠 단독 C~D)을 병기하고 **발동과 수용을 분리**한다. 일간 천간합을 무조건 길로 읽지 않는다. 만남·결혼·이별은 근거 작용이 걸린 시기에 시나리오로 단정해 그린다(공통 규칙). 지지 한 글자로 사람을 거르거나 고르는 서술, 상대 명조 없는 궁합 판정은 금지.
 - **친밀·활동 질문**: `33_inyeon.md` §5. 등급이 가장 낮은 축이다(도화 A~B / 식상 A / 홍염·음란지합 C~D 단독 서술 금지). 활동 축은 발동·수용과 합산하지 않고, **빈도·성적 성향·능력은 판정하지 않는다**. 도화의 고전 서술(기생팔자 등)을 옮기지 않는다.
-- **개인 정보**: 사용자의 생애 사건을 저장소 문서에 적지 않는다. 백테스트 결과는 판정 일치/불일치와 메커니즘만 남긴다 (`28_scoring.md` §8).
+- **개인 정보**: 사용자와 지인의 이름·생년월일시·사주팔자·생애 사건을 저장소(문서·코드 예시·테스트·커밋·PR 본문)에 적지 않는다. 예시는 가상 명조(`己卯 乙亥 辛巳 戊戌`)나 24번 원전 명조를 쓴다. 백테스트 결과는 판정 일치/불일치와 메커니즘만 남긴다 (`28_scoring.md` §8).

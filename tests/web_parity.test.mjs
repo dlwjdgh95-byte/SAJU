@@ -154,12 +154,13 @@ test("절입 ±24시간·2분 경고 — 입춘이면 연주·월주 (test_calc.
 });
 
 test("신살·원국 지지 관계·일간 뿌리 (test_calc.test_shared_outputs와 같은 명조·같은 값)", () => {
-  const a = E.buildNatal({ date: "1995-10-29", time: "06:30", timeKnown: true, gender: "M" });
+  const a = E.buildNatal({ date: "2001-07-10", time: "22:00", timeKnown: true, gender: "M" });
+  assert.deepEqual(a.pillars, ["辛巳", "乙未", "甲戌", "乙亥"]);
   assert.deepEqual(a.inner.map(r => `${r.a}—${r.b}:${r.r.join("·")}`),
-    ["년지亥—일지巳:충", "년지亥—시지卯:반합", "월지戌—일지巳:원진·귀문", "월지戌—시지卯:육합", "일지巳—시지卯:격각"]);
+    ["년지巳—월지未:방합", "년지巳—일지戌:원진·귀문", "년지巳—시지亥:충", "월지未—일지戌:형·파", "월지未—시지亥:반합(약)"]);
   assert.deepEqual(a.sinsal.map(s => `${s.n}:${s.v}`),
-    ["문창귀인:시지 卯", "학당귀인:시지 卯", "천을귀인:巳·卯 — 결과가 아니라 통로", "공망:공망지 午未 — 원국에 없음", "백호대살:丙戌", "천라:戌亥"]);
-  assert.deepEqual(a.roots, ["년지 亥"]);
+    ["문창귀인:년지 巳", "학당귀인:시지 亥", "천을귀인:未 — 결과가 아니라 통로", "공망:공망지 申酉 — 원국에 없음", "백호대살:乙未", "천라:戌亥"]);
+  assert.deepEqual(a.roots, ["월지 未", "시지 亥"]);
   const b = E.buildNatal({ date: "1960-01-19", time: "19:30", timeKnown: true, gender: "M" });
   assert.deepEqual(b.pillars, ["己亥", "丁丑", "丙午", "戊戌"]);
   assert.equal(b.sinsal.find(s => s.n === "양인").v, "일지 午");
@@ -179,8 +180,8 @@ test("개별 신살 — 금여·홍염·지망·괴강(시주) (test_calc.test_s
 });
 
 test("기간 판독 — 원국 지지 관계는 무거운 것부터", () => {
-  const n = E.buildNatal({ date: "1995-10-29", time: "06:30", timeKnown: true, gender: "M" });
-  assert.deepEqual(E.relationsTo(n, "酉").map(r => `${r.pos}:${r.rel.join("·")}`), ["시:충", "일:반합", "월:지지육해·방합", "년:격각"]);
+  const n = E.buildNatal({ date: "1999-11-25", time: "20:00", timeKnown: true, gender: "M" });
+  assert.deepEqual(E.relationsTo(n, "酉").map(r => `${r.pos}:${r.rel.join("·")}`), ["년:충", "일:반합", "시:지지육해·방합", "월:격각"]);
 });
 
 test("시각 보정 경계 — 일주까지 갈리면 둘 다 보여 준다", () => {

@@ -22,7 +22,7 @@ const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { stor
 const { boot } = new Function("document", "window", "localStorage", src + "; return { boot };")(document, { scrollTo() {} }, localStorage);
 
 const profiles = [
-  { date: "1995-10-29", time: "06:30", timeKnown: true, gender: "M" },
+  { date: "1999-11-25", time: "20:00", timeKnown: true, gender: "M" },
   { date: "2026-02-04", timeKnown: false, gender: "F" },          // 시각 모름 + 절입일
   { date: "1900-02-05", time: "00:00", timeKnown: true, gender: "F" },
   { date: "2045-12-31", time: "23:59", timeKnown: true, gender: "M" },
@@ -56,7 +56,7 @@ test("주운 — 월요일에 시작한다", () => {
   class FixedDate extends Date { constructor(...a) { super(...(a.length ? a : [t0])); } static now() { return t0; } }
   const { computePeriods, buildNatal } = new Function("document", "window", "localStorage", "Date",
     src + "; return { computePeriods, buildNatal };")(document, { scrollTo() {} }, localStorage, FixedDate);
-  const p = computePeriods(buildNatal({ date: "1995-10-29", time: "06:30", timeKnown: true, gender: "M" }));
+  const p = computePeriods(buildNatal({ date: "1999-11-25", time: "20:00", timeKnown: true, gender: "M" }));
   assert.equal(p.week0.note, "10/19 월요일 → 10/25 일요일");
   assert.equal(p.week1.note, "10/26 월요일 → 11/01 일요일");
   assert.equal(p.week0.days.findIndex(d => d.isToday), 3);
