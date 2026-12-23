@@ -333,10 +333,10 @@
 
 ```bash
 # 배우자궁 + 상대 지지 정합도 (용신은 먼저 확정해 넘긴다)
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --inyeon --yongsin 水,土
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --inyeon --yongsin 水,土
 
 # 시기 2축 스캔 (대운 배경을 함께 표기)
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --inyeon-scan 2026:2036 --inyeon-daewoon 癸未
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --inyeon-scan 2026:2036 --inyeon-daewoon 辛未
 ```
 
 ⚠️ `--inyeon-daewoon`을 주지 않으면 **세운 층위만** 본 것이다.
@@ -349,7 +349,7 @@ python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --inyeon-sc
 역할을 주지 않으면 土 지지는 `판정 보류`로 표기된다.
 
 ```bash
-python3 scripts/saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --inyeon --yongsin 水,土 --yongsin-role 생금
+python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --inyeon --yongsin 水,土 --yongsin-role 생금
 ```
 
 ---

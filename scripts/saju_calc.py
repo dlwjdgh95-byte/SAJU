@@ -17,10 +17,10 @@ saju_calc.py — 사주팔자 결정론적 계산 스크립트 (saju-expert skil
   8. 사주 직접 입력 모드 (--pillars): 계산 없이 분석만
 
 사용 예:
-  python3 saju_calc.py --birth "1995-10-29 06:30" --gender M
-  python3 saju_calc.py --birth "1995-10-29 06:30" --gender M --place 부산 --eot
-  python3 saju_calc.py --birth "1995-09-06 06:30" --lunar --gender M
-  python3 saju_calc.py --pillars "乙亥 丙戌 癸巳 乙卯" --combo "대운:辛巳,세운:丁未"
+  python3 saju_calc.py --birth "1999-11-25 20:00" --gender M
+  python3 saju_calc.py --birth "1999-11-25 20:00" --gender M --place 부산 --eot
+  python3 saju_calc.py --birth "1999-10-18 20:00" --lunar --gender M
+  python3 saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌" --combo "대운:辛未,세운:丁未"
   python3 saju_calc.py --year-fortune 2026          # 세운+월운 간지표
   python3 saju_calc.py --birth "..." --gender F --brief --json
 
@@ -1095,7 +1095,7 @@ def relate_to_unse(pillars, unse_gz, label="운"):
 
 def combo_report(pillars, spec):
     """--combo: 원국 8자 + 운 간지 여러 개(대운·세운·월운·일운 등)의 3자 조합·천간 합충 일괄 판정.
-    spec 예: '대운:癸未,세운:丙午,월운:庚寅' (라벨 생략 시 운1·운2… — 직접 준 라벨과 겹치지 않게 매긴다)"""
+    spec 예: '대운:辛未,세운:丙午,월운:庚寅' (라벨 생략 시 운1·운2… — 직접 준 라벨과 겹치지 않게 매긴다)"""
     labels = ["년","월","일","시"]
     natal = set(ORIGIN_ZHI) | {f"{l}{k}" for l in labels for k in ("간", "주")}
     parts = [p.strip().partition(":") for p in spec.split(",")]
@@ -1110,9 +1110,9 @@ def combo_report(pillars, spec):
             while f"운{n}" in given: n += 1
             lab, gz = f"운{n}", lab.strip()
         if not valid_ganzhi(gz):
-            raise ValueError(f"--combo 간지 형식 오류: {part!r} — 60갑자 간지여야 한다 (예: 대운:癸未)")
+            raise ValueError(f"--combo 간지 형식 오류: {part!r} — 60갑자 간지여야 한다 (예: 대운:辛未)")
         if not lab or lab in natal:
-            raise ValueError(f"--combo 라벨 오류: {part!r} — 원국 라벨({'·'.join(ORIGIN_ZHI)} 등)은 운 항목에 쓸 수 없다 (예: 대운:癸未)")
+            raise ValueError(f"--combo 라벨 오류: {part!r} — 원국 라벨({'·'.join(ORIGIN_ZHI)} 등)은 운 항목에 쓸 수 없다 (예: 대운:辛未)")
         if lab in (l for l, _ in unse):
             raise ValueError(f"--combo 라벨 중복: {lab!r} — 항목마다 다른 라벨을 줄 것 (예: 세운:丙午,월운:庚寅)")
         unse.append((lab, gz))
@@ -1310,7 +1310,7 @@ def _inyeon_activity(day_gan, z, year_zhi):
 
 def inyeon_scan(pillars, y0, y1, daewoon=None, activity=False):
     """연도별 인연 층위 스캔 — 발동(發動) × 수용(受容), 선택적으로 활동(活動).
-    daewoon : 그 구간의 대운 간지(예: "癸未"). 주면 대운 층위 신호를 **별도로** 붙인다.
+    daewoon : 그 구간의 대운 간지(예: "辛未"). 주면 대운 층위 신호를 **별도로** 붙인다.
     activity: True면 친밀·활동 축(33_inyeon.md §5)을 **별도 축으로** 붙인다. 합산하지 않는다.
     ⚠️ 사건 예측이 아니라 압력의 방향 지도다. 축도 층위도 합치지 않는다."""
     day = pillars[2][0]
@@ -1435,7 +1435,7 @@ def valid_ganzhi(gz):
 def _parse_pillars(s):
     ps = s.split()
     if not (len(ps) in (3, 4) and all(valid_ganzhi(p) for p in ps)):
-        sys.exit(f"사주 형식 오류: {s!r} — 60갑자 간지 4개, 시각을 모르면 연·월·일 3개 (예: \"乙亥 丙戌 癸巳 乙卯\", \"乙亥 丙戌 癸巳\")")
+        sys.exit(f"사주 형식 오류: {s!r} — 60갑자 간지 4개, 시각을 모르면 연·월·일 3개 (예: \"己卯 乙亥 辛巳 戊戌\", \"己卯 乙亥 辛巳\")")
     return ps
 
 PILLARS3_NOTE = ("ℹ️ 시주 없이 3기둥으로 분석했다 — 격 후보(시간 투출·시지 회국)·오행 분포·통근·천간 관계·원국 지지 관계·"
@@ -1512,7 +1512,7 @@ def _birth_block(a):
     if ephem is None:
         sys.exit("ephem 미설치: pip install ephem --break-system-packages")
     m = re.fullmatch(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?\s*", a.birth)
-    bad = f"--birth 형식 오류: {a.birth!r} (예: \"1995-10-29 06:30\", 시각을 모르면 \"1995-10-29\")"
+    bad = f"--birth 형식 오류: {a.birth!r} (예: \"1999-11-25 20:00\", 시각을 모르면 \"1999-11-25\")"
     if not m:
         sys.exit(bad)
     known = m.group(4) is not None                  # 날짜만 주면 시각 모름 — 정오로 연·월·일주를 내고 시주는 뺀다
@@ -1663,15 +1663,15 @@ def build_parser():
                     help="자시 처리: next=23:01 이후 익일 일주(정설, 기본), same=당일 일주 유지·시주는 익일 시두법(야자시설)")
     ap.add_argument("--janggan", choices=list(JANGGAN_SCHOOLS), default=JANGGAN_DEFAULT,
                     help="장간 학파: jangan_ga=지장간가(기본) / wolryul=월률분야")
-    ap.add_argument("--pillars", help='사주 직접 입력 "乙亥 丙戌 癸巳 乙卯" (분석만). 시주를 모르면 3개 "乙亥 丙戌 癸巳"')
+    ap.add_argument("--pillars", help='사주 직접 입력 "己卯 乙亥 辛巳 戊戌" (분석만). 시주를 모르면 3개 "己卯 乙亥 辛巳"')
     ap.add_argument("--year-fortune", type=int, help="해당 연도 세운·월운 간지표만 출력")
     ap.add_argument("--relate", metavar="干支",
                     help="운 간지 하나를 원국에 대입 (--pillars 또는 --birth와 함께). 예: --relate 丁酉")
     ap.add_argument("--combo", metavar="라벨:干支,...",
-                    help="원국 + 운 간지 여러 개의 삼합·방합·삼형·천간합충 일괄 판정. 예: --combo 대운:癸未,세운:丙午,월운:庚寅")
+                    help="원국 + 운 간지 여러 개의 삼합·방합·삼형·천간합충 일괄 판정. 예: --combo 대운:辛未,세운:丙午,월운:庚寅")
     ap.add_argument("--combo-year", type=int, metavar="YYYY",
                     help="세운+월운 12달을 원국(+대운)에 한 번에 대입한 요약표 — 달마다 --combo를 돌리지 않는다")
-    ap.add_argument("--combo-daewoon", metavar="干支", help="--combo-year에 함께 대입할 대운 간지 (예: 癸未)")
+    ap.add_argument("--combo-daewoon", metavar="干支", help="--combo-year에 함께 대입할 대운 간지 (예: 辛未)")
     ap.add_argument("--injong", metavar="支",
                     help="십성 인종 전개 (일간이 필요해 --pillars 또는 --birth와 함께 쓴다 — 원국 교차(4분면)까지 나온다). 지지 하나 또는 간지. 예: --injong 酉")
     ap.add_argument("--injong-year", type=int, metavar="YYYY",
@@ -1685,7 +1685,7 @@ def build_parser():
     ap.add_argument("--inyeon-scan", metavar="Y0:Y1",
                     help="연도 구간의 인연 층위 2축 스캔(발동×수용). 예: --inyeon-scan 2026:2036")
     ap.add_argument("--inyeon-daewoon", metavar="干支",
-                    help="--inyeon-scan에 대운 배경을 함께 표기. 예: --inyeon-daewoon 癸未")
+                    help="--inyeon-scan에 대운 배경을 함께 표기. 예: --inyeon-daewoon 辛未")
     ap.add_argument("--inyeon-activity", action="store_true",
                     help="--inyeon-scan에 친밀·활동 축(도화·식상·목욕·홍염)을 별도 축으로 추가. 등급 낮음 — 33_inyeon.md §5 규범 준수 필수")
     ap.add_argument("--brief", action="store_true", help="⚠️ 규범 문장·대형 참고표를 뺀 요약 출력 (규범은 references 문서에 있다)")

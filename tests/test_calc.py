@@ -161,7 +161,7 @@ def test_jie_matches_kasi():                            # errata #22
 
 def test_lunar_input():
     pytest.importorskip("korean_lunar_calendar")
-    assert S.lunar_to_solar(1995, 9, 6) == date(1995, 10, 29)
+    assert S.lunar_to_solar(1999, 10, 18) == date(1999, 11, 25)
     assert S.lunar_to_solar(2023, 2, 1, leap=True) == date(2023, 3, 22)
     with pytest.raises(ValueError):
         S.lunar_to_solar(2024, 2, 1, leap=True)
@@ -270,10 +270,10 @@ def test_samhyeong_names():                             # errata #12
 
 
 def test_combo_up_to_14_chars():
-    r = S.combo_report(["乙亥", "丙戌", "癸巳", "乙卯"], "대운:癸未,세운:丙午,월운:庚寅")
+    r = S.combo_report(["己卯", "乙亥", "辛巳", "戊戌"], "대운:辛未,세운:丙午,월운:庚寅")
     done = {d["조합"]: d["성립"] for d in r["지지 3자 조합"]["완성"]}
     assert done == {"삼합 亥卯未(木국)": "운에서 완성", "삼합 寅午戌(火국)": "운에서 완성", "방합 巳午未(火)": "운에서 완성"}
-    assert "년간乙—월운 천간庚" in r["천간 합충(운 개입분)"]
+    assert "월간乙—월운 천간庚" in r["천간 합충(운 개입분)"]
 
 
 def test_combo_origin_only():
@@ -299,7 +299,7 @@ def test_combo_labels():
 # ── 인연 층위 土 역할 ─────────────────────────────────────────
 
 def test_inyeon_earth_role():                           # errata #24
-    p = ["乙亥", "丙戌", "癸巳", "乙卯"]
+    p = ["己卯", "乙亥", "辛巳", "戊戌"]
     g = S.inyeon_fit(p, ["水", "土"], "생금")
     assert g["辰"]["용신 방향"] == "◎" and g["戌"]["용신 방향"].startswith("△")
     j = S.inyeon_fit(p, ["水", "土"], "제수")
@@ -333,16 +333,16 @@ def run_cli(*argv):
 
 
 def test_cli_birth_json():
-    d = json.loads(run_cli("--birth", "1995-10-29 06:30", "--gender", "M", "--json"))
-    assert d["pillars"] == ["乙亥", "丙戌", "癸巳", "乙卯"]
+    d = json.loads(run_cli("--birth", "1999-11-25 20:00", "--gender", "M", "--json"))
+    assert d["pillars"] == ["己卯", "乙亥", "辛巳", "戊戌"]
     assert d["대운"]["direction"] == "역행"
     assert "격 후보" in d and "천간 관계" in d and "지지 3자 조합" in d
 
 
 def test_cli_lunar_and_place():
     pytest.importorskip("korean_lunar_calendar")
-    d = json.loads(run_cli("--birth", "1995-09-06 06:30", "--lunar", "--gender", "M", "--place", "부산", "--json"))
-    assert d["pillars"] == ["乙亥", "丙戌", "癸巳", "乙卯"]
+    d = json.loads(run_cli("--birth", "1999-10-18 20:00", "--lunar", "--gender", "M", "--place", "부산", "--json"))
+    assert d["pillars"] == ["己卯", "乙亥", "辛巳", "戊戌"]
     assert d["입력"]["시각 보정(분)"] == -24
 
 
@@ -364,15 +364,15 @@ def test_cli_foreign_zone_needs_longitude():
     d = json.loads(run_cli("--birth", "1990-06-15 12:00", "--gender", "M", "--zone", "America/New_York",
                            "--longitude", "-74.006", "--json"))
     assert d["입력"]["시각 보정(분)"] == 4 and d["입력"]["출생지"].endswith("74.006°W")
-    d = json.loads(run_cli("--birth", "1995-10-29 06:30", "--gender", "M", "--tz", "9", "--json"))
-    assert d["pillars"] == ["乙亥", "丙戌", "癸巳", "乙卯"]
+    d = json.loads(run_cli("--birth", "1999-11-25 20:00", "--gender", "M", "--tz", "9", "--json"))
+    assert d["pillars"] == ["己卯", "乙亥", "辛巳", "戊戌"]
 
 
 @pytest.mark.parametrize("argv", [
     ["--year-fortune", "2026", "--place", "뉴욕"],
     ["--birth", "1990-06-15 12:00", "--gender", "M", "--zone", "Asia/Nowhere"],
-    ["--pillars", "乙亥 丙戌 癸巳 乙卯", "--inyeon-scan", "2026-2030"],
-    ["--birth", "1995-10-29 24:30", "--gender", "M"],
+    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--inyeon-scan", "2026-2030"],
+    ["--birth", "1999-11-25 24:30", "--gender", "M"],
 ])
 def test_cli_clean_errors(argv, capsys):
     with pytest.raises(SystemExit) as e:
@@ -431,13 +431,13 @@ def test_cli_time_unknown():                              # errata #38 — 시�
 
 
 @pytest.mark.parametrize("argv", [
-    ["--birth", "1995-10-29 06:30", "--gender", "M", "--pillars", "甲子 丙寅 甲子 甲子"],
-    ["--pillars", "乙亥 丙戌 癸巳 乙卯", "--relate", "丙午", "--year-fortune", "2026"],
+    ["--birth", "1999-11-25 20:00", "--gender", "M", "--pillars", "甲子 丙寅 甲子 甲子"],
+    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--relate", "丙午", "--year-fortune", "2026"],
     ["--year-fortune", "2026", "--inyeon"],
-    ["--pillars", "乙亥 丙戌"],
-    ["--pillars", "乙亥 丙戌 癸巳 乙卯", "--gender", "M"],                 # --pillars는 대운을 내지 않는다
-    ["--pillars", "乙亥 丙戌 癸巳 乙卯", "--zasi", "same"],
-    ["--pillars", "乙亥 丙戌 癸巳 乙卯", "--place", "부산"],               # --injong-year 없이
+    ["--pillars", "己卯 乙亥"],
+    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--gender", "M"],                 # --pillars는 대운을 내지 않는다
+    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--zasi", "same"],
+    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--place", "부산"],               # --injong-year 없이
     ["--year-fortune", "2026", "--yongsin", "水"],
     ["--year-fortune", "2026", "--gender", "F", "--lunar"],
     ["--export-tables", "--birth", "1990-01-01 10:00"],
@@ -472,12 +472,13 @@ def test_daewoon_age_particle():                           # 대운수 N은/는 
 
 
 def test_shared_outputs():                                  # web_parity.test.mjs '신살·원국 지지 관계·일간 뿌리'와 같은 명조·같은 값
-    d = json.loads(run_cli("--birth", "1995-10-29 06:30", "--gender", "M", "--json"))
-    assert d["신살"]["원국 지지 관계"] == {"년지亥—일지巳": ["충"], "년지亥—시지卯": ["반합(왕지 포함)"], "월지戌—일지巳": ["원진", "귀문"],
-                                     "월지戌—시지卯": ["육합"], "일지巳—시지卯": ["격각"]}
+    d = json.loads(run_cli("--birth", "2001-07-10 22:00", "--gender", "M", "--json"))
+    assert d["pillars"] == ["辛巳", "乙未", "甲戌", "乙亥"]
+    assert d["신살"]["원국 지지 관계"] == {"년지巳—월지未": ["방합 일부(2자)"], "년지巳—일지戌": ["원진", "귀문"], "년지巳—시지亥": ["충"],
+                                     "월지未—일지戌": ["형", "파"], "월지未—시지亥": ["반합(왕지 미포함)"]}
     ind = d["신살"]["개별 신살"]
-    assert ind["천을귀인(B)"][:2] == ["일지巳", "시지卯"] and ind["천라(C)"] == ["戌亥 동시 존재"] and ind["백호대살(B)"] == ["월주 丙戌"]
-    assert ind["문창귀인(B)"] == ["卯 @ 시지"] and ind["학당귀인(B)"] == ["卯 @ 시지"] and d["tonggn"]["일간癸"] == ["년지亥(록왕)"]
+    assert ind["천을귀인(B)"][0] == "월지未" and ind["천라(C)"] == ["戌亥 동시 존재"] and ind["백호대살(B)"] == ["월주 乙未"]
+    assert ind["문창귀인(B)"] == ["巳 @ 년지"] and ind["학당귀인(B)"] == ["亥 @ 시지"] and d["tonggn"]["일간甲"] == ["월지未(묘고)", "시지亥(생지)"]
     d = json.loads(run_cli("--birth", "1960-01-19 19:30", "--gender", "M", "--json"))
     assert d["pillars"] == ["己亥", "丁丑", "丙午", "戊戌"]
     assert d["신살"]["개별 신살"]["양인(A)"] == ["일지"] and d["신살"]["개별 신살"]["천을귀인(B)"][0] == "년지亥"
@@ -585,8 +586,8 @@ def test_cli_correction_boundary_warning():              # errata #30
 
 def test_cli_year_range():
     for argv in [["--birth", "1500-01-01 12:00", "--gender", "M"], ["--year-fortune", "2200"],
-                 ["--pillars", "乙亥 丙戌 癸巳 乙卯", "--injong-year", "1200"],
-                 ["--pillars", "乙亥 丙戌 癸巳 乙卯", "--inyeon-scan", "2090:2110"]]:
+                 ["--pillars", "己卯 乙亥 辛巳 戊戌", "--injong-year", "1200"],
+                 ["--pillars", "己卯 乙亥 辛巳 戊戌", "--inyeon-scan", "2090:2110"]]:
         with pytest.raises(SystemExit) as e:
             run_cli(*argv)
         assert "년" in str(e.value.code), argv
@@ -598,18 +599,18 @@ def test_cli_numeric_ranges():
                        (b + ["--longitude", "200"], "--longitude"),
                        (["--birth", "2060-01-01 12:00", "--gender", "M", "--lunar"], "변환표 범위"),
                        (b + ["--eot", "--no-solar-correction"], "함께 쓸 수 없다"),
-                       (["--pillars", "乙亥 丙戌 癸巳 乙卯", "--combo", ""], "--combo"),
-                       (["--pillars", "乙亥 丙戌 癸巳 乙卯", "--relate", ""], "--relate"),
-                       (["--pillars", "乙亥 丙戌 癸巳 乙卯", "--injong", " "], "--injong"),
-                       (["--pillars", "乙亥 丙戌 癸巳 乙卯", "--inyeon", "--yongsin", ""], "--yongsin"),
-                       (["--pillars", "乙亥 丙戌 癸巳 乙卯", "--inyeon-scan", ""], "--inyeon-scan")]:
+                       (["--pillars", "己卯 乙亥 辛巳 戊戌", "--combo", ""], "--combo"),
+                       (["--pillars", "己卯 乙亥 辛巳 戊戌", "--relate", ""], "--relate"),
+                       (["--pillars", "己卯 乙亥 辛巳 戊戌", "--injong", " "], "--injong"),
+                       (["--pillars", "己卯 乙亥 辛巳 戊戌", "--inyeon", "--yongsin", ""], "--yongsin"),
+                       (["--pillars", "己卯 乙亥 辛巳 戊戌", "--inyeon-scan", ""], "--inyeon-scan")]:
         with pytest.raises(SystemExit) as e:
             run_cli(*argv)
         assert word in str(e.value.code), argv
 
 
 def test_cli_yongsin_options():
-    ps = ["--pillars", "乙亥 丙戌 癸巳 乙卯"]
+    ps = ["--pillars", "己卯 乙亥 辛巳 戊戌"]
     d = json.loads(run_cli(*ps, "--inyeon", "--yongsin", "수,토", "--yongsin-role", "생금", "--json"))
     assert d["상대 지지 정합도"]["辰"]["용신 방향"] == "◎"
     for extra in [["--yongsin", "水,土"], ["--inyeon-activity"], ["--inyeon", "--yongsin", "물"],
@@ -620,7 +621,7 @@ def test_cli_yongsin_options():
 
 
 def test_pillars_input_checked_against_month_and_hour_rules():
-    assert S._pillars_warnings(["乙亥", "丙戌", "癸巳", "乙卯"]) == []
+    assert S._pillars_warnings(["己卯", "乙亥", "辛巳", "戊戌"]) == []
     assert S._pillars_warnings(["甲子", "丙寅", "甲子", "丙子"]) == []    # 야자시설 익일 일간 시두
     w = S._pillars_warnings(["乙亥", "戊戌", "癸巳", "丁卯"])
     assert len(w) == 2 and "월두법" in w[0] and "시두법" in w[1]
@@ -632,13 +633,13 @@ def test_cli_rejects_invalid_ganzhi():
     with pytest.raises(SystemExit):
         run_cli("--pillars", "戊未 丙戌 癸巳 乙卯")
     with pytest.raises(SystemExit):
-        run_cli("--pillars", "乙亥 丙戌 癸巳 乙卯", "--relate", "甲丑")
+        run_cli("--pillars", "己卯 乙亥 辛巳 戊戌", "--relate", "甲丑")
 
 
 def test_brief_drops_norms():
     assert S.brief({"⚠️ 규범": 1, "a": {"⚠️ x": 2, "b": [{"⚠️ y": 3, "c": 4}]}}) == {"a": {"b": [{"c": 4}]}}
-    full = json.loads(run_cli("--pillars", "乙亥 丙戌 癸巳 乙卯", "--injong", "酉", "--json"))
-    short = json.loads(run_cli("--pillars", "乙亥 丙戌 癸巳 乙卯", "--injong", "酉", "--brief", "--json"))
+    full = json.loads(run_cli("--pillars", "己卯 乙亥 辛巳 戊戌", "--injong", "酉", "--json"))
+    short = json.loads(run_cli("--pillars", "己卯 乙亥 辛巳 戊戌", "--injong", "酉", "--brief", "--json"))
     assert len(json.dumps(short, ensure_ascii=False)) < len(json.dumps(full, ensure_ascii=False))
     assert "※" in short
 
@@ -757,7 +758,7 @@ def test_inyeon_counts_by_doc():                            # 33번 §4-1·§5-4
     r = scan("庚午 辛巳 庚午 丙子", 2033)
     assert r["발동"] == "약" and r["신호"] == ["배우자궁 지지육해·원진·귀문"]
     assert scan("庚子 戊寅 庚子 丙子", 2032)["발동"] == "무"                    # 복음만
-    assert scan("乙亥 丙戌 癸巳 乙卯", 2035)["발동"] == "무"                     # 격각만
+    assert scan("甲子 丙寅 丁巳 甲辰", 2035)["발동"] == "무"                     # 격각만
     assert scan("甲子 丙寅 甲子 丙寅", 2033, "--inyeon-activity")["활동"]["활동"] == "중"   # 일간 관대(활)만
     assert scan("庚子 戊寅 庚子 丙子", 2030, "--inyeon-activity")["활동"]["활동"] == "약"   # 홍염만
     assert S.baeuja_gung([("甲","午"), ("甲","子"), ("甲","丑"), ("甲","子")])["간섭 강도"].startswith("부정 관계 2건")   # 丑午 해·원진·귀문 = 2
@@ -816,20 +817,20 @@ def test_relate_has_mulsang_pair():
 
 
 def test_combo_year_matches_monthly_combo():               # --combo-year 요약표는 달마다 --combo를 돌린 것과 같다 (errata #51)
-    P = "乙亥 丙戌 癸巳 乙卯"
-    d = json.loads(run_cli("--pillars", P, "--combo-year", "2027", "--combo-daewoon", "癸未", "--json"))
+    P = "己卯 乙亥 辛巳 戊戌"
+    d = json.loads(run_cli("--pillars", P, "--combo-year", "2026", "--combo-daewoon", "辛未", "--json"))
     assert set(d) == {"pillars", "연간 조합"}                 # 원국 분석을 되풀이해 싣지 않는다
     y = d["연간 조합"]
-    assert y["세운"]["간지"] == "丁未" and y["세운"]["천간 합충"]["일간癸—세운 천간丁"] == ["천간충"]
-    assert [r["간지"] for r in y["월운 12"]] == [r["ganzhi"] for r in S.wolwoon_table(2027)]
+    assert y["세운"]["간지"] == "丙午" and y["세운"]["천간 합충"]["일간辛—세운 천간丙"] == ["천간합(水)"]
+    assert [r["간지"] for r in y["월운 12"]] == [r["ganzhi"] for r in S.wolwoon_table(2026)]
     for r in y["월운 12"]:
-        full = json.loads(run_cli("--pillars", P, "--combo", f"대운:癸未,세운:丁未,월운:{r['간지']}", "--json"))["조합 판정"]
+        full = json.loads(run_cli("--pillars", P, "--combo", f"대운:辛未,세운:丙午,월운:{r['간지']}", "--json"))["조합 판정"]
         want = sorted(c["조합"] for c in full["지지 3자 조합"]["완성"]
                       if isinstance(c, dict) and c["성립"] == "운에서 완성" and any("월운" in v for v in c["구성"].values()))
         got = sorted(s.split(" — ")[0] for s in r["3자 완성"]) if r["3자 완성"] != "없음" else []
         assert got == want, r["간지"]
-    aug = next(r for r in y["월운 12"] if r["간지"] == "戊申")
-    assert aug["천간 합충"]["일간癸—월운 천간戊"] == ["천간합(火)"] and "육합" in aug["지지 관계"]["일지 巳"]
-    for bad in (["--combo-daewoon", "癸未"], ["--combo-year", "2027", "--relate", "丙午"], ["--combo-year", "1200"]):
+    aug = next(r for r in y["월운 12"] if r["간지"] == "丙申")
+    assert aug["천간 합충"]["일간辛—월운 천간丙"] == ["천간합(水)"] and "육합" in aug["지지 관계"]["일지 巳"]
+    for bad in (["--combo-daewoon", "辛未"], ["--combo-year", "2027", "--relate", "丙午"], ["--combo-year", "1200"]):
         with pytest.raises(SystemExit):
             run_cli("--pillars", P, *bad)
