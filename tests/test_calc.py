@@ -834,3 +834,86 @@ def test_combo_year_matches_monthly_combo():               # --combo-year 요약
     for bad in (["--combo-daewoon", "辛未"], ["--combo-year", "2027", "--relate", "丙午"], ["--combo-year", "1200"]):
         with pytest.raises(SystemExit):
             run_cli("--pillars", P, *bad)
+
+
+# ── --day 일진 표 (errata #56) ──
+DAY_P = "己卯 乙亥 辛巳 戊戌"
+
+def _day(*args):
+    return json.loads(run_cli("--pillars", DAY_P, *args, "--json"))["일진 표"]
+
+
+def test_day_layers_match_combo_and_known_ganzhi():
+    t = _day("--combo-daewoon", "辛未", "--day", "2026-12-24:2027-02-05")
+    rows = {r["날짜"][:10]: r for r in t["일진"]}
+    assert len(rows) == 44
+    assert rows["2026-12-24"]["날짜"].endswith("(목)") and rows["2026-12-24"]["간지"] == "壬申"
+    assert rows["2027-01-01"]["간지"] == "庚辰"
+    for iso, r in rows.items():                             # 요일·60갑자가 하루씩 이어진다
+        d = date.fromisoformat(iso)
+        assert r["날짜"][11] == "월화수목금토일"[d.weekday()]
+        assert r["간지"] == S.day_pillar(datetime(d.year, d.month, d.day, 12))
+    # 월운·세운 경계: 소한·입춘
+    assert rows["2027-01-05"]["월운"] == "庚子" and "23:10 소한" in rows["2027-01-05"]["절입"]
+    assert rows["2027-01-06"]["월운"] == "辛丑"
+    assert rows["2027-02-04"]["월운"] == "壬寅" and "세운도" in rows["2027-02-04"]["절입"]
+    assert t["배경"]["辛丑월"]["세운"] == "丙午" and t["배경"]["壬寅월"]["세운"] == "丁未"
+
+
+def test_day_marks_already_standing_combo():               # 대운 未로 亥卯未가 이미 섰으면 亥·卯·未일은 '완성'이 아니라 겹침
+    seen = set()
+    for r in _day("--combo-daewoon", "辛未", "--day", "2026-12-24:2027-01-04")["일진"]:
+        for c in r.get("3자 완성", []):
+            if "亥卯未" in c:
+                seen.add(r["간지"][1]); assert "이미 섬" in c, r
+    assert seen == set("亥卯未")
+    rows = _day("--day", "2026-12-24:2027-01-04")["일진"]      # 대운이 없으면 未일에 새로 선다
+    c = [c for r in rows if r["간지"][1] == "未" for c in r.get("3자 완성", []) if "亥卯未" in c]
+    assert c and all("이미 섬" not in x for x in c)
+
+
+def test_day_signs_use_both_bases_and_yongsin():
+    rows = {r["간지"][1]: r.get("신호", []) for r in _day("--day", "2026-12-24:2027-01-04", "--yongsin", "水")["일진"]}
+    assert "도화(년지 기준)" in rows["子"] and "도화(일지 기준)" in rows["午"]       # 년지 卯→子, 일지 巳→午
+    assert "월지 충" in rows["巳"] and "일지 충" in rows["亥"]
+    assert any("용신 오행" in s and "지지 子" in s for s in rows["子"])
+    assert "공망" in rows["申"] and "공망" in rows["酉"]
+
+
+def test_day_single_has_hours_and_boundary():
+    t = _day("--day", "2026-12-24")
+    assert len(t["시진"]) == 12
+    assert t["시진"][0].startswith("23:33~01:32 庚子") and t["시진"][6].startswith("11:33~13:32 丙午")
+    assert t["일진 경계"].startswith("12-23 23:33 ~ 12-24 23:32")
+    for s in t["시진"]:                                      # 구간 가운데 시각으로 뽑은 시주와 같다
+        hh, mm = map(int, s[:5].split(":"))
+        civil = datetime(2026, 12, 24, 12) if hh != 23 else datetime(2026, 12, 24, 0, 30)
+        if hh != 23: civil = datetime(2026, 12, 24, hh, mm)
+        loc = S.resolve_time(civil)["local"]
+        assert S.hour_pillar("壬", loc)[0] == s.split()[1]
+
+
+def test_day_daewoon_auto_from_birth():
+    B = ["--birth", "1999-11-25 20:00", "--gender", "M"]
+    dw = json.loads(run_cli(*B, "--json"))["대운"]
+    second = dw["list"][1]
+    y, m = map(int, second["start"].split("-"))
+    after = f"{y + (m == 12)}-{m % 12 + 1:02d}-15"
+    t = json.loads(run_cli(*B, "--day", after, "--json"))["일진 표"]
+    assert [v["대운"] for v in t["배경"].values()] == [second["ganzhi"]]
+    before = f"{y - (m == 1)}-{(m - 2) % 12 + 1:02d}-15"
+    t = json.loads(run_cli(*B, "--day", before, "--json"))["일진 표"]
+    assert [v["대운"] for v in t["배경"].values()] == [dw["list"][0]["ganzhi"]]
+
+
+def test_day_spec_today_and_errors():
+    d = date(2026, 12, 24)
+    assert S.parse_day_spec("오늘", d) == (d, d)
+    assert S.parse_day_spec("오늘:+13", d) == (d, date(2027, 1, 6))
+    assert S.parse_day_spec("내일:2026-12-31", d) == (date(2026, 12, 25), date(2026, 12, 31))
+    for bad in ("12-24", "2026-13-01", "2027-01-05:2027-01-01", "오늘:+62", "1200-01-01"):
+        with pytest.raises(SystemExit):
+            S.parse_day_spec(bad, d)
+    for bad in (["--day", "오늘", "--combo-year", "2027"], ["--day", "오늘", "--relate", "丙午"], ["--day", " "]):
+        with pytest.raises(SystemExit):
+            run_cli("--pillars", DAY_P, *bad)
