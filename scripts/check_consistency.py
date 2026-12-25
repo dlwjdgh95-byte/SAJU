@@ -40,6 +40,12 @@ check_consistency.py — 문서와 코드가 같은 표를 쓰는지, 문서 구
      - 자평진전 사본(tests/fixtures/zpzq_original.txt)은 ZPZQ_SHA256으로 고정한다
      - 조각의 근거·취운·예외·미정 인용이 적힌 장에 실제로 있는지, id·격·십성·자리·작용이 정해진 말인지, 명조가 24번에 있는지
      - 39번 문서의 한문 「」 인용이 사본에 있는지 — 장 번호를 적었으면 그 장에
+  12. 유파별 조각(references/jogak)과 41번 표
+     - 서락오·적천수·삼명통회 발췌(tests/fixtures/)는 JOGAK_SOURCES의 해시로 고정하고, 조각의 근거·반대·따로 볼 것 인용이 적힌 장·줄에 있는지
+     - 선운 조각의 번호와 출처가 research/sunwoon/topics에 있는지, 맹파(저작권이 남은 글)는 장·절만 적고 문장을 옮기지 않았는지
+     - 조건을 계산기가 읽을 수 있는지, 십성·격·기둥 이름이 어휘에 있는지, 대조가 서로 다른 유파의 같은 주제를 가리키는지
+     - 삼명통회 일주·시단: 시주가 그 일간에 있는 간지인지, 길·흉 갈래마다 가르는 조건이 적혀 있는지
+     - 41번 표가 조각에서 만든 것과 같은지 (scripts/build_yupa_table.py)
 """
 
 import glob, hashlib, json, os, re, sys
@@ -946,7 +952,7 @@ def check_tables(paths):
 
 
 # 8 ─ 경로 참조
-BARE_DIRS = ["", "references", "scripts", "tests", "tests/fixtures", "web", "github-linked", ".github/workflows"]
+BARE_DIRS = ["", "references", "references/jogak", "scripts", "tests", "tests/fixtures", "web", "github-linked", ".github/workflows"]
 BARE_OK = {"CLAUDE.md", "AGENTS.md"}            # 다른 도구의 관례 파일 이름을 설명할 때
 
 
@@ -1106,12 +1112,131 @@ def check_sangsin():
             problems.append(f"39번: 인용 「{q}」이 자평진전 사본에 없다")
 
 
+JOGAK_SOURCES = {                      # 인용을 맞대는 원문 사본과 해시. 사본을 다시 받았으면 고치고 errata에 적는다
+    "japyeong.json": (ZPZQ, ZPZQ_SHA256),
+    "seorak.json": ("tests/fixtures/seorak_pyeongju.txt", "275f917c913329988924a889da31d0f2e03afd0a6fba2ed95ed40bbfa0d93f2b"),
+    "jeokcheon.json": ("tests/fixtures/jeokcheon_jiji.txt", "212df93cc7a3b91adbae3b1ade35975508a7c1f6cff4b63bef715922960edae8"),
+    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "8cd09fb1ba631b77dc8471fee9457822228bfcaef4b85f9804cec87ec442feee"),
+}
+JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", S.JOGAK_ILJU)})
+JOGAK_LAYERS, JOGAK_DIRS = {"구조", "판정", "풀이"}, {"길", "흉", "양면", "중립"}
+JOGAK_KINDS = {"일치", "조건이 다름", "층이 다름", "반박"}
+JOGAK_TABLE_DOC = "references/41_yupa_table.md"
+
+
+def _jogak_sections(path):
+    """원문 사본 → {절 제목: 문장부호를 뺀 글}. 자평진전 사본은 장 순서가 곧 번호다."""
+    parts = re.split(r"^## (.*)\n", read(path), flags=re.M)[1:]
+    names = [str(i + 1) for i in range(len(parts) // 2)] if path == ZPZQ else [re.sub(r"장$", "", t.strip()) for t in parts[::2]]
+    return dict(zip(names, (_PUNCT.sub("", b) for b in parts[1::2])))
+
+
+def _jogak_conditions(conds):
+    for c in conds:
+        yield c
+        for k in ("모두", "어느하나", "겹자리"):
+            yield from _jogak_conditions(c.get(k, []))
+
+
+def check_jogak():
+    data = {n: json.loads(read(f"references/jogak/{n}")) for n in S.JOGAK_FILES + (S.JOGAK_ILJU,)}
+    topics = json.loads(read(f"references/jogak/{S.JOGAK_TOPICS}"))
+    tids, where_of = [t["id"] for t in topics["주제"]], {}
+    ctx = S._jg_ctx("己卯 乙亥 辛巳 戊戌".split(), "丁未")
+    secs, seen = {}, {}
+    for name, (path, sha) in JOGAK_SOURCES.items():
+        if path in seen:
+            secs[name] = secs[seen[path]]
+            continue
+        seen[path] = name
+        with open(os.path.join(ROOT, path), "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != sha:
+                problems.append(f"{path}가 고정 해시와 다르다 — 원문 사본을 다시 받았으면 JOGAK_SOURCES를 고치고 errata에 적는다")
+        secs[name] = _jogak_sections(path)
+
+    def quote(where, name, sec, q):
+        body = secs[name].get(str(sec))
+        if body is None:
+            problems.append(f"{where}: 원문 사본에 「{sec}」 절이 없다")
+        elif not _PUNCT.sub("", q) or _PUNCT.sub("", q) not in body:
+            problems.append(f"{where}: 인용 「{q}」이 원문 사본의 {sec}에 없다")
+
+    for name, d in data.items():
+        for p in d["조각"]:
+            where = f"jogak/{name} {p.get('id')}"
+            miss = [k for k in ("id", "주제", "층", "조건", "결과", "방향", "근거") if not p.get(k)]
+            if miss:
+                problems.append(f"{where}: {'·'.join(miss)}이 비어 있다")
+                continue
+            if p["id"] in where_of: problems.append(f"{where}: id가 겹친다")
+            where_of[p["id"]] = (name, p["주제"])
+            if p["주제"] not in tids and not name.startswith("samyeong_"): problems.append(f"{where}: topics.json에 없는 주제 {p['주제']!r}")
+            if p["층"] not in JOGAK_LAYERS or p["방향"] not in JOGAK_DIRS:
+                problems.append(f"{where}: 층·방향 값이 어휘에 없다 ({p['층']}·{p['방향']})")
+            for c in _jogak_conditions(p["조건"] + p.get("없어야", [])):
+                try:
+                    S._jg_test(ctx, c)
+                except (KeyError, ValueError, TypeError, AttributeError) as e:
+                    problems.append(f"{where}: 계산기가 읽지 못하는 조건 {c} ({type(e).__name__}: {e})")
+                sides = [c] + [c["짝"][k] for k in ("주", "객") if "짝" in c]
+                tens = {t for x in sides for t in x.get("십성") or []} | set(c.get("무근", []))
+                tens |= {t for v in c.get("순서", {}).values() for t in v}
+                if tens - set(S.SIPSEONG_ORDER) - {"일간"}:
+                    problems.append(f"{where}: 모르는 십성 {sorted(tens - set(S.SIPSEONG_ORDER))}")
+                if set(c.get("격", [])) - {g for _, g in S.GYEOK_GUN}:
+                    problems.append(f"{where}: 모르는 격군 {c['격']}")
+                seats = {v for x in sides for v in x.get("기둥") or []}
+                seats |= set(c.get("낀", [])) | set(c.get("양인", [])) | set(c.get("글자녹", []))
+                seats |= set(c["자리"]) if isinstance(c.get("자리"), list) else set()
+                if seats - set(S.JOGAK_COLS):
+                    problems.append(f"{where}: 모르는 기둥 {sorted(seats - set(S.JOGAK_COLS))}")
+                if "십성" in c and c.get("자리", "어디든") not in ("투출", "지지", "월령", "어디든"):
+                    problems.append(f"{where}: 십성 조건의 자리 {c['자리']!r}를 모른다")
+            if name == S.JOGAK_ILJU:
+                pil = {k: c[k][0] for c in p["조건"] for k in ("일간", "일주", "시주") if k in c}
+                day, hour = pil.get("일간") or pil["일주"][0], pil.get("시주")
+                if hour and S.GAN[((S.GAN.index(day) % 5) * 2 + S.ZHI.index(hour[1])) % 10] != hour[0]:
+                    problems.append(f"{where}: {day}일에 없는 시주 {hour}")
+                if hour and not p.get("미정"): problems.append(f"{where}: 갈래를 가르는 조건(미정)이 없다")
+            for b in p.get("반대", []):
+                quote(where, name, f"{b['권']}권 {b['줄']}줄", b["글"])
+            for b in p["근거"]:
+                if name in JOGAK_SOURCES:
+                    quote(where, name, b["장"] if "장" in b else f"{b['권']}권 {b['줄']}줄", b["글"])
+                elif name == "sunwoon.json":
+                    row = re.search(rf"^\| {b['번호']} \|.*$", read(f"research/sunwoon/topics/{b['카드']}.md"), re.M)
+                    if not row or not b["출처"] or not all(f"`{x}`" in row.group(0) for x in b["출처"]):
+                        problems.append(f"{where}: {b['카드']} #{b['번호']}에 그 출처가 없다")
+                elif "글" in b or not re.fullmatch(r"\d+장( \d+절)?", b.get("곳", "")):      # 저작권이 남은 글 — 문장을 옮기지 않는다
+                    problems.append(f"{where}: 정리 글은 장·절만 적는다 ({b})")
+            for m in p.get("미정", []):
+                for q, sec, unit in re.findall(r"「([^」]+)」\((\d+)(장|권)\)", m):
+                    if unit == "장": quote(where, name, sec, q)
+                    elif not any(k.startswith(f"{sec}권") and _PUNCT.sub("", q) in v for k, v in secs[name].items()):
+                        problems.append(f"{where}: 따로 볼 것의 인용 「{q}」이 {sec}권 발췌에 없다")
+    for c in topics["대조"]:
+        where = f"jogak/{S.JOGAK_TOPICS} {c['주제']} {'·'.join(c['조각'])}"
+        unknown = [i for i in c["조각"] if i not in where_of]
+        if unknown:
+            problems.append(f"{where}: 없는 조각 {unknown}")
+            continue
+        if {where_of[i][1] for i in c["조각"]} != {c["주제"]}: problems.append(f"{where}: 조각의 주제가 다르다")
+        if len({where_of[i][0] for i in c["조각"]}) < 2: problems.append(f"{where}: 한 유파 안의 대조다")
+        if c["종류"] not in JOGAK_KINDS: problems.append(f"{where}: 모르는 종류 {c['종류']!r}")
+    items = {int(n) for n in re.findall(r"^## 이견 항목 (\d+):", read("references/23_hakpa_igyeon.md"), re.M)}
+    for t in topics["주제"]:
+        if t.get("이견") and t["이견"] not in items: problems.append(f"topics.json {t['id']}: 23번에 이견 항목 {t['이견']}이 없다")
+    from build_yupa_table import yupa_table
+    if read(JOGAK_TABLE_DOC) != yupa_table():
+        problems.append(f"{JOGAK_TABLE_DOC}가 조각과 다르다 — python3 scripts/build_yupa_table.py로 다시 만든다")
+
+
 def main():
     def check_doc_tables():
         check_tables([os.path.join(ROOT, "SKILL.md"), os.path.join(ROOT, "github-linked", "SKILL.md"),
                       os.path.join(ROOT, "README.md")] + sorted(glob.glob(os.path.join(REF, "*.md"))))
     checks = [check_janggan_doc, check_corpus_notes, check_shinsal_doc, check_samhyeong, check_johu, check_errata_pins,
-              check_doc_tables, check_paths, check_mulsang, check_sangsin] + ([] if "--skip-web" in sys.argv else [check_web])
+              check_doc_tables, check_paths, check_mulsang, check_sangsin, check_jogak] + ([] if "--skip-web" in sys.argv else [check_web])
     for fn in checks:
         try:
             fn()

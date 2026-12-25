@@ -17,7 +17,7 @@
 ```
 /                       ← 방법 A: 이 루트 전체가 스킬
 ├── SKILL.md            (원본, 전체 로직)
-├── references/         (상세 자료 40개 + johu_wonmun.json·sangsin.json)
+├── references/         (상세 자료 42개 + johu_wonmun.json·sangsin.json, 유파별 조각 jogak/)
 └── scripts/saju_calc.py
 ```
 
@@ -69,8 +69,9 @@ github-linked/
 - `references/29~33` — 십이신살·십이운성/신살 조견표·기간 운세 서술·십성 인종·인연 층위
 - `references/36` 계산 옵션, `37` 현대 강의(선운) 해석 층위, `38` 물상 해석 — 10천간 물상과 천간 55쌍의 양쪽 시점·갈림 조건(적천수 원문 사본 `tests/fixtures/dts_wikisource.txt` 대조)
 - `references/39` 상신(相神)의 인과 고리 — 규칙 조각은 `references/sangsin.json`(자평진전 원문 사본 `tests/fixtures/zpzq_original.txt` 대조)
+- `references/40` 유파별 규칙 조각을 읽는 법, `41` 유파 대조표(자동 생성) — 조각은 `references/jogak/`(자평진전·서락오·적천수·삼명통회·선운·맹파 615개)
 - `scripts/saju_calc.py` — 간지·절기·시간대·대운·세운 결정론적 계산 (ephem, korean-lunar-calendar)
-- `scripts/build_web_tables.py` — 웹 엔진 표 구획 생성 / `scripts/check_consistency.py` — 문서·코드 일치 검사
+- `scripts/build_web_tables.py` — 웹 엔진 표 구획 생성 / `scripts/build_yupa_table.py` — 41번 표 생성 / `scripts/check_consistency.py` — 문서·코드 일치 검사
 - `tests/` — pytest·node 테스트와 픽스처 (천문연 절입 시각, 교차검증 명조)
 - `requirements.txt` — 개발·CI 의존성 (ephem 버전 고정)
 - `research/` — 외부 자료 조사 및 이론 반영 검토 기록

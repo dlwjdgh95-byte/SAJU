@@ -1038,3 +1038,103 @@ def test_sangsin_broken_data(monkeypatch, tmp_path):
     (tmp_path / "sangsin.json").write_text("404: Not Found", encoding="utf-8")
     monkeypatch.setattr(S, "REF_DIR", str(tmp_path))
     assert "안내" in S.sangsin_report("己卯 乙亥 辛巳 戊戌".split())
+
+
+# ── 유파별 조각과 대조 — references/40_yupa_jogak.md ─────────────────
+
+EX = "己卯 乙亥 辛巳 戊戌"
+
+
+def _hit(ps, unse=None):
+    return {p["id"]: hits for p, hits in S.jogak_match(ps.split(), unse)}
+
+
+def test_yupa_original_examples():
+    """자평진전 7장의 예 — 甲生酉月, 逢卯则冲, 或支中有戌. 충 맞은 글자에 합이 걸려야 해충 조각이 선다."""
+    assert "월지 酉—시지 卯" in " ".join(_hit("壬戌 己酉 甲子 丁卯")["자평-합충병존"])
+    assert "자평-합충병존" not in _hit("壬午 己酉 甲子 丁卯")
+    # 세 글자가 다 차야 국이라는 삼명통회와, 왕지를 낀 두 글자를 회국으로 읽는 자평진전이 함께 걸린다
+    hit = _hit(EX)
+    assert {"자평-반합", "삼명-반합"} <= set(hit) and "자평-반합" not in _hit(EX, "丁未")
+
+
+def test_yupa_unse_only_reports_what_unse_does():
+    """운을 주면 운이 낀 자리만 낸다 — 원국에 이미 선 반합·충은 되풀이하지 않는다."""
+    rows = _hit(EX, "丁未")
+    assert rows and all(any("운" in h for h in hs) for hs in rows.values())
+    assert "신살-역마-운" in _hit(EX, "癸巳") and "신살-역마-운" not in _hit(EX) and "신살-역마-운" not in rows
+
+
+def test_yupa_same_seat():
+    """겹자리 — 두 조건이 같은 기둥에서 만나야 선다. 기준 이름(년지 기준)은 자리로 세지 않는다."""
+    ctx = S._jg_ctx("庚申 戊寅 甲子 庚午".split())
+    rok, chung, pa = {"운성": ["건록"]}, {"관계": "충"}, {"신살": "역마살", "기준": "년지"}
+    assert S._jg_test(ctx, {"겹자리": [rok, chung]}) and S._jg_test(ctx, {"겹자리": [rok, pa]})
+    assert not S._jg_test(ctx, {"겹자리": [rok, {"관계": "공망"}]})
+    ctx = S._jg_ctx(EX.split())                                   # 역마는 일지, 편인은 년간·시간
+    assert not S._jg_test(ctx, {"겹자리": [pa, {"십성": ["편인", "정인"], "자리": "투출"}]})
+
+
+def test_yupa_gongmang_by_year():
+    """삼명통회가 생년의 순으로 말한 공망은 년주 기준이라 일지도 걸린다. 기본(일주 기준)은 일지를 세지 않는다."""
+    ctx = S._jg_ctx("甲子 丙寅 甲戌 乙亥".split())                 # 甲子순 — 戌亥 공망
+    assert S._jg_shinsal(ctx, "공망", "년주") == ["일지 戌", "시지 亥"]
+    assert all(not h.startswith("일지") for h in S._jg_shinsal(ctx, "공망"))
+
+
+def test_yupa_contrast_shape():
+    out = S.yupa_contrast(EX.split())
+    row = out["두 글자만 모인 삼합"]
+    assert any(x.startswith("[반박]") for x in row["견줌"]) and len(row["유파"]) == 5
+    general = {"자평-신살", "서락오-신살", "선운-신살", "신살-총론-경계"}
+    ps = "甲子 丁卯 甲午 甲子"                                     # 역마도 공망도 없어 신살 일반론만 남는다
+    assert general <= set(_hit(ps)) and "신살의 자리" not in S.yupa_contrast(ps.split())
+
+
+def test_samyeong_ilju_gives_both_branches():
+    """삼명통회 시단의 길·흉 갈래는 늘 함께, 가르는 조건과 함께 나온다."""
+    out = S.samyeong_ilju(EX.split())
+    assert set(out) == {"일주 辛巳", "시단 辛일 戊戌시"}
+    assert len(out["시단 辛일 戊戌시"]) == 2 and all(r["가르는 것"] for r in out["시단 辛일 戊戌시"])
+    assert set(S.samyeong_ilju(EX.split()[:3])) == {"일주 辛巳"}
+    assert "원문" in S.samyeong_ilju("己卯 乙亥 辛巳 戊子".split())["일주 辛巳 × 戊子시"][0]
+    for d in range(60):                                          # 60일주, 일간마다 열두 시가 빠짐없이 있다
+        for h in range(12):                                      # 乙酉는 책의 시결에 빠져 있어 乙酉시와 만난 구절만 있다
+            gz = S.ganzhi(d)
+            hour = S.GAN[(S.GAN.index(gz[0]) % 5 * 2 + h) % 10] + S.ZHI[h]
+            out = S.samyeong_ilju(["甲子", "丙寅", gz, hour])
+            assert (f"일주 {gz}" in out or gz == "乙酉") and f"시단 {gz[0]}일 {hour}시" in out
+
+
+def test_yupa_all_pillars_run():
+    """어떤 명조·3기둥·운에서도 멈추지 않고, 운 조각은 운 자리만 가리킨다."""
+    for m in range(0, 60, 3):
+        for d in range(0, 60, 5):
+            ps = [S.ganzhi((m * 7) % 60), S.ganzhi(m), S.ganzhi(d), S.ganzhi((m + d * 13) % 60)]
+            for p in (ps, ps[:3]):
+                S.yupa_contrast(p)
+                S.yupa_full(p, S.ganzhi((m * d) % 60))
+
+
+def test_yupa_without_or_broken_data(monkeypatch, tmp_path):
+    monkeypatch.setattr(S, "REF_DIR", str(tmp_path))
+    ps = EX.split()
+    assert "topics.json 없음" in S.yupa_contrast(ps)["안내"] and "안내" in S.yupa_full(ps) and "안내" in S.samyeong_ilju(ps)
+    other = tmp_path / "part"
+    (other / "jogak").mkdir(parents=True)
+    src = os.path.join(ROOT, "references", "jogak")
+    for n in ("topics.json", "japyeong.json", "seorak.json", "sunwoon.json"):
+        (other / "jogak" / n).write_text(open(os.path.join(src, n), encoding="utf-8").read(), encoding="utf-8")
+    (other / "jogak" / "maengpa.json").write_text("404: Not Found", encoding="utf-8")
+    monkeypatch.setattr(S, "REF_DIR", str(other))
+    out = S.yupa_contrast("壬戌 己酉 甲子 丁卯".split())
+    assert "maengpa.json" in out["안내"] and "samyeong.json" in out["안내"] and len(out) > 1
+
+
+def test_yupa_cli():
+    res = json.loads(run_cli("--pillars", EX, "--yupa", "--json"))
+    rows = [r for rs in res["유파 조각"].values() for r in rs]
+    assert {"근거", "걸린 자리", "결과", "층"} <= set(rows[0]) and "유파 대조" in res and "삼명통회 일주·시" in res
+    assert "유파 조각" in json.loads(run_cli("--pillars", EX, "--relate", "丁未", "--yupa", "--json"))["운 대입"]
+    with pytest.raises(SystemExit):
+        run_cli("--pillars", EX, "--yupa", "--day", "오늘")
