@@ -707,6 +707,236 @@ def mulsang_pairs(items, day_label="일간"):
     pairs.sort(key=lambda p: 0 if day_label in (p[0][0], p[1][0]) else 1)
     return {f"{la}{a}—{lb}{b}": where(mulsang_key(a, b)) for (la, a), (lb, b) in pairs}
 
+# ── 상신(相神)의 인과 고리 (references/39_sangsin.md, sangsin.json) ──
+SANGSIN_FILE = "sangsin.json"
+_SANGSIN = {}
+SANGSIN_RULE_LAYERS = ("대운", "세운")                      # 이 층위의 합거·제복은 규칙, 그 아래는 후보 (19번 §10-1)
+GYEOK_GUN = [("건록", "록겁"), ("월겁", "록겁"), ("비겁", "록겁"), ("양인", "양인"), ("정관격", "정관"), ("칠살격", "칠살"),
+             ("재격", "재"), ("인격", "인"), ("인수격", "인"), ("식신격", "식신"), ("상관격", "상관")]
+
+def sangsin_table():
+    """sangsin.json. 파일이 없거나 깨졌으면 None — 설치본에 자료가 빠져도 나머지 계산은 돈다."""
+    path = os.path.join(REF_DIR, SANGSIN_FILE)
+    if path not in _SANGSIN:
+        try:
+            with open(path, encoding="utf-8") as f:
+                _SANGSIN[path] = json.load(f)
+        except (OSError, ValueError):
+            _SANGSIN[path] = None
+    return _SANGSIN[path]
+
+def gyeok_gun(name):
+    """격 이름 → 상신 조각의 격군. 국으로만 정한 「관살격」·「식상격」은 정·편을 가리지 못하므로 None."""
+    return next((g for key, g in GYEOK_GUN if key in name), None)
+
+def stem_block(gans, i, j):
+    """i자리 천간이 j자리 천간에 작용하는 길을 막는 글자의 자리. 없으면 None.
+    사이에 낀 글자가 ⓐ 작용하는 글자를 극하거나(일간 포함) ⓑ 일간이 아니면서 둘을 상생으로 이으면 막힌다."""
+    a, b = OHENG[gans[i]], OHENG[gans[j]]
+    for k in range(min(i, j) + 1, max(i, j)):
+        x = OHENG[gans[k]]
+        if KE[x] == a or (k != 2 and SHENG[a] == x and SHENG[x] == b):
+            return k
+    return None
+
+def _sangsin_seats(pillars):
+    """상신·기신이 앉을 수 있는 자리 [{자리, 이름, 십성, 오행, idx}]. 고요한 지지는 넣지 않는다(「支主地，静以待用」)."""
+    day, labels = pillars[2][0], ["년간", "월간", "일간", "시간"]
+    zhis = [p[1] for p in pillars]
+    seats = [{"자리": "천간", "이름": f"{labels[i]} {p[0]}", "글자": p[0], "십성": [sipsin(day, p[0])], "오행": OHENG[p[0]], "idx": i}
+             for i, p in enumerate(pillars) if i != 2]
+    b = BONGI[zhis[1]]
+    seats.append({"자리": "월령", "이름": f"월령 {zhis[1]}(본기 {b})", "글자": b, "십성": [sipsin(day, b)], "오행": OHENG[b], "idx": None})
+    for guk, oh in SAMHAP.items():
+        n = sum(z in zhis for z in guk)
+        if n >= 2:
+            seats.append({"자리": "회국" if n == 3 else "반회", "이름": "".join(z for z in guk if z in zhis) + f" {oh}국" + ("" if n == 3 else "(2자)" if guk[1] in zhis else "(2자·왕지 없음)"),
+                          "글자": None, "십성": [sipsin(day, g) for g in GAN if OHENG[g] == oh], "오행": oh, "idx": None})
+    return seats
+
+def _sangsin_has(pillars, seats, cond):
+    """있어야·없어야 조건 {십성, 자리} — 지지·월지 장간까지 살핀다."""
+    day = pillars[2][0]
+    pool = [t for s in seats if s["자리"] in cond["자리"] for t in s["십성"]]
+    if "월지 장간" in cond["자리"]: pool += [sipsin(day, g) for g in JANGGAN[pillars[1][1]]]
+    if "지지 장간" in cond["자리"]: pool += [sipsin(day, g) for p in pillars for g in JANGGAN[p[1]]]
+    return any(t in pool for t in cond["십성"])
+
+def _stem_acts(gans, i, j):
+    """i자리 천간이 j자리 천간을 상하게 하는 작용 — [(작용, 막는 자리 또는 None)]. 합은 양쪽이 다 통해야 선다."""
+    out = []
+    if frozenset((gans[i], gans[j])) in CHEONGAN_HAP:
+        k = stem_block(gans, i, j)
+        out.append(("합거", stem_block(gans, j, i) if k is None else k))
+    elif KE[OHENG[gans[i]]] == OHENG[gans[j]]:
+        out.append(("제복", stem_block(gans, i, j)))
+    return out
+
+def _sangsin_act(pillars, act, gi, sang):
+    """상신이 기신에 act를 하는가 → None(관계 없음) 또는 (실제 작용, 막는 자리 또는 None).
+    극하는 두 천간이 합하는 짝이면 제복이 아니라 합거로 돌려준다."""
+    if act == "전환": return (act, None)
+    if act == "통관":
+        return (act, None) if SHENG[gi["오행"]] == sang["오행"] else None
+    if act == "제복" and KE[sang["오행"]] != gi["오행"]: return None
+    if gi["idx"] is None or sang["idx"] is None:                               # 월령·회국은 자리 간격을 따지지 않는다
+        return (act, None) if act == "제복" else None
+    return next(((a, k) for a, k in _stem_acts([p[0] for p in pillars], sang["idx"], gi["idx"])
+                 if a == act or act == "제복"), None)
+
+def _sangsin_harm(gans, idx, skip=()):
+    """idx자리 상신을 상하게 하는 다른 천간과, 그 천간을 다시 막는 글자(2차 구응)."""
+    out = []
+    labels = ["년간", "월간", "일간", "시간"]
+    for i, g in enumerate(gans):
+        if i in (2, idx) or i in skip: continue
+        for act, k in _stem_acts(gans, i, idx):
+            if k is not None: continue
+            save = [f"{labels[m]} {gans[m]}의 {a}" + ("(일간이 낀 후보)" if kk == 2 else "(멀어 약함)" if abs(m - i) == 3 else "")
+                    for m in range(len(gans)) if m not in (2, i, idx)
+                    for a, kk in _stem_acts(gans, m, i) if kk in (None, 2)]
+            out.append({"작용": act + ("(멀어 약함)" if abs(i - idx) == 3 else ""), "글자": f"{labels[i]} {g}", "구응": save})
+    return out
+
+def sangsin_chains(pillars, gun):
+    """격군 하나에 대해 성립한 상신 고리와 간격에 막힌 고리."""
+    data = sangsin_table()
+    day, mz = pillars[2][0], pillars[1][1]
+    gans, zhis = [p[0] for p in pillars], [p[1] for p in pillars]
+    labels = ["년간", "월간", "일간", "시간"]
+    seats = _sangsin_seats(pillars)
+    found, blocked = [], []
+    for r in data["적용"]:
+        if gun not in r["격"]: continue
+        if any(OHENG[day] in e["일간오행"] and mz in e["월지"] for e in r.get("예외", [])): continue
+        if not all(_sangsin_has(pillars, seats, c) for c in r.get("있어야", [])): continue
+        if any(_sangsin_has(pillars, seats, c) for c in r.get("없어야", [])): continue
+        pick = lambda c: [s for s in seats if s["자리"] in c.get("자리", ["천간"]) and set(s["십성"]) & set(c["십성"])]
+        gis = pick(r["기신"])
+        if len(gis) < r.get("기신수", 1): continue
+        if r["작용"] == ["충거"]:
+            hit = [{"자리": "지지", "이름": f"{lab} {z}(본기 {BONGI[z]})", "글자": None, "idx": None}
+                   for i, (lab, z) in enumerate(zip(ORIGIN_ZHI, zhis))
+                   if i != 1 and frozenset((z, mz)) in CHUNG and sipsin(day, BONGI[z]) in r["상신"]["십성"]]
+            found += [{"조각": r, "작용": "충거", "기신": g, "상신": s} for g in gis for s in hit]
+            continue
+        for g in gis:
+            for s in pick(r["상신"]):
+                if s is g: continue
+                if "사이" in r and not any(min(g["idx"], i) < s["idx"] < max(g["idx"], i) for i, x in enumerate(gans)
+                                          if i != 2 and sipsin(day, x) in r["사이"]): continue
+                for act in r["작용"]:
+                    res = _sangsin_act(pillars, act, g, s)
+                    if res is None: continue
+                    row = {"조각": r, "작용": res[0], "기신": g, "상신": s}
+                    if res[1] is not None:
+                        row.update(막은글자=f"{labels[res[1]]} {gans[res[1]]}", 일간=res[1] == 2)
+                    to = found if res[1] is None else blocked
+                    if row not in to: to.append(row)              # [제복, 합거] 조각에서 합하는 짝이 두 번 나오지 않게
+    return found, blocked
+
+def _chain_text(cs, day):
+    """같은 조각·상신의 고리 묶음 → 「시간 辛(정인) → 월간 戊(편관): 통관」."""
+    t = lambda x: x["이름"] + (f"({sipsin(day, x['글자'])})" if x["자리"] == "천간" else "")
+    far = any(c["작용"] == "합거" and abs(c["상신"]["idx"] - c["기신"]["idx"]) == 3 for c in cs)
+    return f"{t(cs[0]['상신'])} → {'·'.join(t(c['기신']) for c in cs)}: {cs[0]['작용']}" + ("(년간과 시간이 멀어 반합)" if far else "")
+
+def _chain_groups(chains):
+    out = {}
+    for c in chains: out.setdefault((c["조각"]["id"], c["작용"], c["상신"]["이름"]), []).append(c)
+    return list(out.values())
+
+def sangsin_report(pillars, cands=None):
+    """원국의 상신 고리 — 격 1순위 기준, 다른 격 후보는 이름만 따로. 조각마다 원문 근거를 붙인다."""
+    data = sangsin_table()
+    if data is None:
+        return {"안내": f"references/{SANGSIN_FILE} 없음(또는 읽을 수 없음) — 19번 §10과 격별 문서(11~20번)로 직접 판정한다"}
+    day, gans = pillars[2][0], [p[0] for p in pillars]
+    cands = cands or gyeok_candidates(pillars)["후보"]
+    out = {"읽는 법": "39_sangsin.md", "격": cands[0]["격"]}
+    if gyeok_gun(cands[0]["격"]) is None:
+        out["고리"] = ["국으로만 정한 격이라 정·편을 가릴 수 없다 — 격을 먼저 정한다"]
+    done = set()
+    for n, name in enumerate(c["격"] for c in cands):
+        gun = gyeok_gun(name)
+        if gun is None or gun in done: continue
+        done.add(gun)
+        found, blocked = sangsin_chains(pillars, gun)
+        rows = []
+        for cs in _chain_groups(found):
+            c, r = cs[0], cs[0]["조각"]
+            row = {"고리": _chain_text(cs, day), "결과": r["결과"] + ("" if c["작용"] in r["작용"] else " — 두 글자가 합하는 짝이라 극이 아니라 합으로 처리한다"),
+                   "근거": " / ".join(f"「{b['글']}」({b['장']}장)" for b in r["근거"])}
+            if c["상신"]["idx"] is not None:
+                harm = _sangsin_harm(gans, c["상신"]["idx"], skip={x["기신"]["idx"] for x in cs})
+                if harm:
+                    row["상신 손상"] = [f"{h['글자']}의 {h['작용']}" + (f" — 구응: {'·'.join(h['구응'])}" if h["구응"] else " — 구응 없음")
+                                     for h in harm]
+                    rest = [x["상신"]["이름"] for x in found if x["조각"] is r and x["상신"]["이름"] != c["상신"]["이름"]]
+                    if rest: row["남은 상신"] = "·".join(dict.fromkeys(rest))
+                if c["작용"] == "합거" and c["상신"]["글자"] == day:
+                    row["쟁합"] = f"상신이 일간과 같은 글자 {day}라 합거보다 쟁합으로 본다"
+            if "미정" in r: row["따로 볼 것"] = r["미정"]
+            if "취운" in r: row["취운"] = f"「{r['취운']['글']}」({r['취운']['장']}장)"
+            rows.append(row)
+        block = [f"{_chain_text([c], day)} — 사이에 낀 {c['막은글자']}에 막힘"
+                 + (". 일간이 낀 간격은 원전 용례가 갈려(论正官-01은 막힘, 论偏官-03은 통함) 후보로 본다" if c["일간"] else "")
+                 for c in blocked]
+        order = []
+        for o in data["선후"]:
+            if gun not in o["격"]: continue
+            pos = lambda kinds: [i for i, g in enumerate(gans) if i != 2 and sipsin(day, g) in kinds]
+            a, b = pos(o["먼저"]), pos(o["나중"])
+            if a and b and (max(a) < min(b) or max(b) < min(a)):
+                order.append((o["결과"] if max(a) < min(b) else o["반대"]) + f" — 「{o['근거'][0]['글']}」({o['근거'][0]['장']}장)")
+        sec = {"고리": rows or ["해당하는 상신 고리 없음"]}
+        if block: sec["간격에 막힘"] = block
+        if order: sec["선후"] = order
+        if n == 0: out.update(sec)
+        elif found: out.setdefault("다른 격 후보", {})[name] = sec
+    if len(pillars) == 3: out["시주 미상"] = "시간에 오는 글자에 따라 고리가 더 서거나 깨질 수 있다"
+    return out
+
+def sangsin_unse(pillars, ug, label="운"):
+    """운 천간 하나가 격 1순위의 상신을 건드리는가 → 걸린 것만 문장 목록. 없으면 []."""
+    data = sangsin_table()
+    if data is None: return []
+    day, gans = pillars[2][0], [p[0] for p in pillars]
+    gun = gyeok_gun(gyeok_candidates(pillars)["후보"][0]["격"])
+    if gun is None: return []
+    found, _ = sangsin_chains(pillars, gun)
+    live = [c for c in found if c["상신"]["idx"] is not None]
+    ten = sipsin(day, ug)
+    if label in SANGSIN_RULE_LAYERS: base = "규칙"
+    elif label == "운": base = "대운·세운이면 규칙, 월운 이하는 후보"
+    else: base = "후보"
+    def hits(x):
+        """운 천간이 원국 천간 x를 어떻게 하는가. 운이나 x가 일간과 같은 글자면 합은 쟁합이다."""
+        if frozenset((ug, x)) in CHEONGAN_HAP: return "쟁합" if day in (ug, x) else "합거"
+        return "제복" if KE[OHENG[ug]] == OHENG[x] else None
+    out = {}
+    for c in live:
+        s, g, r = c["상신"], c["기신"], c["조각"]
+        x, name = s["글자"], f"{s['이름']}({sipsin(day, s['글자'])})"
+        act = hits(x)
+        if act is None: continue
+        mates = {o["상신"]["이름"]: o["상신"] for o in found if o["기신"]["이름"] == g["이름"] and o["상신"]["이름"] != s["이름"]}
+        rest = [n for n, o in mates.items() if o["idx"] is None or hits(o["글자"]) in (None, "쟁합")]
+        also = hits(g["글자"]) if g["자리"] == "천간" else None             # 운이 기신까지 함께 건드리는가
+        un = r.get("취운", {})
+        grade = base
+        if act == "쟁합" or also in ("합거", "제복"): grade = "후보"
+        elif ten in un.get("반김", []) or (act == "제복" and ten not in un.get("꺼림", [])): grade = "후보"
+        line = f"운 {ug}({ten}) → 상신 {name}: {act} — " + {
+            "합거": f"상신이 묶여 {g['이름']}의 작용이 되살아난다", "제복": f"상신이 눌려 {g['이름']}의 작용이 다시 커진다",
+            "쟁합": "일간과 상신을 다투는 합이라 합거로 보지 않는다"}[act]
+        if act != "쟁합" and also in ("합거", "제복"):
+            line = f"운 {ug}({ten}) → 상신 {name}: {act} — 같은 운이 기신 {g['이름']}도 {also}해 상쇄된다"
+        if rest and act != "쟁합": line += f". 남은 상신 {'·'.join(rest)}"
+        if act != "쟁합" and ten in un.get("반김", []): line += f". 다만 원문은 {ten}운을 반긴다"
+        out.setdefault(line, f"[{grade}]")
+    return [f"{k} {v}" for k, v in out.items()]
+
 def analyze_pillars(pillars):
     """4기둥(시각 모름이면 연·월·일 3기둥) → 십신·장간·오행·통근·관계·격 후보 분석 dict."""
     gans, zhis = [p[0] for p in pillars], [p[1] for p in pillars]
@@ -738,11 +968,14 @@ def analyze_pillars(pillars):
     res["wolji_tuchul"] = ("·".join(f"{g}({sipsin(day,g)})" for g in transparent)
                           if transparent else "미투출 (격은 '격 후보' 참조)")
     res["격 후보"] = gyeok_candidates(pillars)
+    res["상신 고리"] = sangsin_report(pillars, res["격 후보"]["후보"])
     res["조후"] = johu_lookup(day, mz)
     res["천간 관계"] = stem_relations(list(zip(gl, gans))) or {"—": ["없음"]}
     res["물상 쌍"] = mulsang_pairs(list(zip(gl, gans)))
     res["지지 3자 조합"] = combo_relations(list(zip(zl, zhis)))
     res["신살"] = analyze_shinsal(pillars)
+    res["유파 대조"] = yupa_contrast(pillars)
+    res["삼명통회 일주·시"] = samyeong_ilju(pillars)
     return res
 
 # ═══════════════════════ 6. 신살·십이운성 (references/29, 30) ═══════════════════════
@@ -844,6 +1077,302 @@ def analyze_shinsal(pillars):
     out["삼재(B~C)"] = f"{SAMHAP_OF[yz]}생 → 삼재 해당 년지: {SAMJAE[SAMHAP_OF[yz]]}"
     out["⚠️ 사용 규범"] = ("신살은 격국·용신 판단의 보조다. 등급 C·D는 단독 서술 금지. "
                         "'지지육해'와 '12신살 육해살'은 다른 항목이다. (29·30번 참조)")
+    return out
+
+# ── 유파별 규칙 조각과 대조 (references/40_yupa_jogak.md, references/jogak/) ──
+JOGAK_DIR = "jogak"
+JOGAK_TOPICS = "topics.json"
+JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json", "samyeong_sinsal.json", "sunwoon.json", "maengpa.json")
+JOGAK_ILJU = "samyeong_ilju.json"      # 삼명통회의 일주·시주별 구절 — 유파 대조와 따로 「삼명통회 일주·시」로 낸다
+JOGAK_COLS = ("년", "월", "일", "시", "운")
+_JOGAK = {}
+# 관계 이름 → 두 지지 표 (삼합은 세 글자라 따로 센다)
+_JG_PAIRS = {"충": CHUNG, "육합": YUKHAP, "형": HYEONG_PAIRS, "해": HAE, "파": PA, "원진": WONJIN}
+
+def jogak_table():
+    """references/jogak의 조각 전부 → {주제, 대조, 조각:[…유파·등급을 붙인 조각], 없는파일, 일주}. topics.json이 없으면 None."""
+    base = os.path.join(REF_DIR, JOGAK_DIR)
+    if base not in _JOGAK:
+        def load(name):
+            try:
+                with open(os.path.join(base, name), encoding="utf-8") as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                return None
+        topics, files, ilju = load(JOGAK_TOPICS), {n: load(n) for n in JOGAK_FILES}, load(JOGAK_ILJU)
+        _JOGAK[base] = topics and {
+            "주제": topics["주제"], "대조": topics["대조"], "없는파일": [n for n, d in files.items() if d is None],
+            "일주": ilju and ilju["조각"],
+            "조각": [dict(p, 유파=d["_유파"], 등급=p.get("등급", d["_등급"])) for d in files.values() if d for p in d["조각"]]}
+    return _JOGAK[base]
+
+def _jg_ctx(pillars, unse=None):
+    """조건을 견줄 자리표. cols: [(기둥 이름, 간, 지)] — 운이 있으면 마지막에 「운」 기둥을 더한다."""
+    cols = [(JOGAK_COLS[i], p[0], p[1]) for i, p in enumerate(pillars)] + ([("운", unse[0], unse[1])] if unse else [])
+    return {"cols": cols, "day": pillars[2][0], "pillars": pillars, "unse": unse,
+            "격": gyeok_gun(gyeok_candidates(pillars)["후보"][0]["격"])}
+
+def _jg_name(col, char, gan):
+    return f"{col}{'간' if gan else '지'} {char}"
+
+def _jg_cells(ctx, cols=None, layer=None):
+    """[(기둥 번호, 간인가, 글자, 십성)] — 일간의 십성은 「일간」으로 둔다. 지지의 십성은 본기다."""
+    out = []
+    for i, (c, g, z) in enumerate(ctx["cols"]):
+        if cols and c not in cols: continue
+        if layer != "지": out.append((i, True, g, "일간" if c == "일" else sipsin(ctx["day"], g)))
+        if layer != "간": out.append((i, False, z, sipsin(ctx["day"], BONGI[z])))
+    return out
+
+def _jg_zhi_pairs(ctx, kind, chars=None):
+    """그 관계가 선 두 지지의 기둥 번호 쌍."""
+    zs = [z for _, _, z in ctx["cols"]]
+    out = []
+    for i in range(len(zs)):
+        for j in range(i + 1, len(zs)):
+            a, b = zs[i], zs[j]
+            hit = (a == b and a in JAHYEONG) if kind == "형" and a == b else frozenset((a, b)) in _JG_PAIRS[kind]
+            if hit and (not chars or (a in chars and b in chars)): out.append((i, j))
+    return out
+
+def _jg_samhap(ctx, cols=None):
+    """다 찬 삼합마다 그 글자들이 앉은 기둥 번호 목록."""
+    zs = [(i, z) for i, (c, _, z) in enumerate(ctx["cols"]) if not cols or c in cols]
+    return [[i for i, z in zs if z in guk] for guk in SAMHAP if all(any(z == g for _, z in zs) for g in guk)]
+
+def _jg_rooted(ctx, gan, zhis):
+    return any(OHENG[j] == OHENG[gan] for z in zhis for j in JANGGAN[z])
+
+def _jg_shinsal(ctx, name, base=None):
+    """신살 이름 → 해당 글자가 앉은 자리 이름 목록. 기준을 주지 않으면 12신살은 년지·일지를 함께 본다."""
+    p, day, cols = ctx["pillars"], ctx["day"], ctx["cols"]
+    at = lambda zs: [_jg_name(c, z, False) for c, _, z in cols if z in zs]
+    name12 = {"도화": "년살", "역마": "역마살", "화개": "화개살"}.get(name, name)
+    if name12 in SINSAL12:
+        bases = {"년지": p[0][1], "일지": p[2][1]}
+        # 기준이 된 글자 자신은 세지 않는다 — 화개·장성은 제 자리에 늘 걸리기 때문이다
+        return list(dict.fromkeys(_jg_name(c, z, False) + f"({lab} 기준)" for lab, b in bases.items() if base in (None, lab)
+                                  for c, _, z in cols if c + "지" != lab and sibisinsal(b, z) == name12))
+    table = {"천을귀인": CHEONEUL, "문창귀인": MUNCHANG, "학당귀인": HAKDANG, "금여": GEUMYEO, "홍염살": HONGYEOM, "양인": YANGIN}
+    if name in table: return at(table[name].get(day, ""))
+    if name == "공망":                                                  # 일주의 순이 기본. 책이 생년의 순으로 말한 조각은 기준을 년주로 둔다
+        me, row = ("년", p[0]) if base == "년주" else ("일", p[2])
+        return [_jg_name(c, z, False) for c, _, z in cols if c != me and z in gongmang(row)]
+    if name in ("괴강", "백호대살"):
+        return [f"{c}주 {g}{z}" for c, g, z in cols if g + z in (GWAEGANG if name == "괴강" else BAEKHO)]
+    if name in ("고신", "과숙"):
+        return at(GOSIN_GWASUK[next(k for k in GOSIN_GWASUK if p[0][1] in k)][name == "과숙"])
+    raise ValueError(f"모르는 신살 {name!r}")
+
+def _jg_side(ctx, spec):
+    """짝 조건의 한쪽 {십성·글자, 기둥, 층} → 자리 목록."""
+    return [c for c in _jg_cells(ctx, spec.get("기둥"), spec.get("층"))
+            if ("일간" in (spec.get("십성") or ()) or c[3] != "일간")
+            and (not spec.get("십성") or c[3] in spec["십성"]) and ("글자" not in spec or c[2] in spec["글자"])]
+
+def _jg_pair(ctx, c):
+    out = []
+    oh = lambda x: OHENG[x[2]] if x[1] else OHENG_Z[x[2]]
+    for a in _jg_side(ctx, c["주"]):
+        for b in _jg_side(ctx, c["객"]):
+            if a[:2] == b[:2]: continue
+            if c.get("인접") and abs(a[0] - b[0]) != 1 and "운" not in (ctx["cols"][a[0]][0], ctx["cols"][b[0]][0]): continue
+            k = c["관계"]
+            ok = (KE[oh(a)] == oh(b) if k == "극" else SHENG[oh(a)] == oh(b) if k == "생"
+                  else a[1] and b[1] and frozenset((a[2], b[2])) in CHEONGAN_HAP if k == "간합"
+                  else not a[1] and not b[1] and frozenset((a[2], b[2])) in _JG_PAIRS[k])
+            if ok: out.append(" → ".join(_jg_name(ctx["cols"][x[0]][0], x[2], x[1]) for x in (a, b)))
+    return out
+
+def _jg_test(ctx, c):
+    """조건 하나 → 걸린 자리 이름 목록. 비어 있으면 성립하지 않는다. 조건 어휘는 40번 문서 §3."""
+    cols, day = ctx["cols"], ctx["day"]
+    names = lambda ij: "—".join(_jg_name(cols[i][0], cols[i][2], False) for i in ij)
+    if "모두" in c:
+        hits = [_jg_test(ctx, x) for x in c["모두"]]
+        return [h for hs in hits for h in hs] if all(hits) else []
+    if "겹자리" in c:                                                     # 조건들이 같은 기둥에서 만나야 한다
+        hits = [_jg_test(ctx, x) for x in c["겹자리"]]
+        seat = lambda h: set(re.findall(r"([년월일시운])[간지주] ", re.sub(r"\([^)]*\)", "", h)))
+        both = set.intersection(*({k for h in hs for k in seat(h)} for hs in hits))
+        return [h for hs in hits for h in hs if seat(h) & both]
+    if "어느하나" in c: return [h for x in c["어느하나"] for h in _jg_test(ctx, x)]
+    if "짝" in c: return _jg_pair(ctx, c["짝"])
+    if "격" in c: return [f"{ctx['격']}격"] if ctx["격"] in c["격"] else []
+    if "글자" in c and "자리" in c:
+        hits = [_jg_name(cols[i][0], x, gan) for i, gan, x, _ in _jg_cells(ctx, c["자리"]) if x in c["글자"]]
+        return hits if len(hits) >= c.get("최소", 1) else []
+    if "십성" in c:
+        where = c.get("자리", "어디든")
+        cells = _jg_cells(ctx, c.get("기둥"), {"투출": "간", "지지": "지"}.get(where))
+        if where == "월령": cells = _jg_cells(ctx, ["월"], "지")
+        hits = [_jg_name(cols[i][0], x, gan) + f"({t})" for i, gan, x, t in cells if t in c["십성"]]
+        return hits if len(hits) >= c.get("최소", 1) else []
+    if "순서" in c:
+        pos = lambda ts: [i for i, _, _, t in _jg_cells(ctx, JOGAK_COLS[:4], "간") if t in ts]
+        a, b = pos(c["순서"]["먼저"]), pos(c["순서"]["나중"])
+        return [_jg_name(cols[i][0], cols[i][1], True) for i in a + b] if a and b and max(a) < min(b) else []
+    if "신살" in c:
+        ns = c["신살"] if isinstance(c["신살"], list) else [c["신살"]]
+        hits = [f"{n}: {h}" for n in ns for h in _jg_shinsal(ctx, n, c.get("기준")) if "자리" not in c or h[0] in c["자리"]]
+        return hits if len(hits) >= c.get("최소", 1) else []
+    if "운성" in c:
+        return [_jg_name(k, z, False) + f"({unseong(day, z)})" for k, _, z in cols
+                if ("자리" not in c or k in c["자리"]) and unseong(day, z) in c["운성"]]
+    if "관계" in c:
+        kind, need, only = c["관계"], c.get("낀", []), c.get("자리")
+        if kind == "공망":
+            return [h for h in _jg_shinsal(ctx, "공망") if not only or h[0] in only]
+        if kind == "삼합":
+            sets = [s for s in _jg_samhap(ctx, only) if not need or any(cols[i][0] in need for i in s)]
+            if "운" in need:                                          # 운이 채워서 새로 선 국만 — 이미 선 국에 겹친 것은 뺀다
+                natal = {z for k, _, z in cols if k != "운"}
+                sets = [s for s in sets if not set(SAMHAP_OF[cols[s[0]][2]]) <= natal]
+            return [names(s) for s in sets]
+        return [names(p) for p in _jg_zhi_pairs(ctx, kind, c.get("글자"))
+                if (not only or all(cols[i][0] in only for i in p)) and (not need or any(cols[i][0] in need for i in p))
+                and ("떨어짐" not in c or (cols[p[1]][0] != "운" and p[1] - p[0] >= c["떨어짐"]))]
+    if "겹침" in c:
+        k, others = c["겹침"]
+        out = []
+        for p in _jg_zhi_pairs(ctx, k, c.get("글자")):
+            for o in others:
+                groups = _jg_samhap(ctx) if o == "삼합" else _jg_zhi_pairs(ctx, o)
+                out += [f"{names(p)} {k}, {names(q)} {o}" for q in groups if set(p) & set(q) and not set(p) >= set(q)]
+        return out
+    if "반합" in c:
+        zs, out = [z for _, _, z in cols], []
+        for guk in SAMHAP:
+            have = [z for z in guk if z in zs]
+            if len(have) != 2 or ("왕지" if guk[1] in have else "왕지 없음") not in c["반합"]: continue
+            seats = [(k, z) for k, _, z in cols if z in have]
+            natal = [(k, z) for k, z in seats if k != "운"]
+            if {z for _, z in natal} == set(have): seats = natal             # 원국에서 이미 선 반합 — 운이 같은 글자를 더해도 새로 서지 않는다
+            out.append("—".join(_jg_name(k, z, False) for k, z in seats) + " 반합")
+        return out
+    if "간합" in c:
+        q, out = c["간합"], []
+        for i in range(len(cols)):
+            for j in range(i + 1, len(cols)):
+                if frozenset((cols[i][1], cols[j][1])) not in CHEONGAN_HAP: continue
+                if ("일" in (cols[i][0], cols[j][0])) != q["일간"]: continue
+                # 운은 원국 어느 자리와도 거리를 두지 않는다
+                if "떨어짐" in q and (cols[j][0] == "운" or j - i < q["떨어짐"]): continue
+                out.append("—".join(_jg_name(cols[k][0], cols[k][1], True) for k in (i, j)))
+        return out
+    if "음장생" in c:
+        return [_jg_name(k, z, False) for k, _, z in cols if YIN[day] and z == _JANGSAENG[day]]
+    if "무근" in c:
+        zs = [z for _, _, z in cols]
+        return [_jg_name(k, g, True) + f"({sipsin(day, g)})" for k, g, _ in cols
+                if k != "일" and sipsin(day, g) in c["무근"] and not _jg_rooted(ctx, g, zs)]
+    if "양인" in c: return [h for h in _jg_shinsal(ctx, "양인") if h[0] in c["양인"]]
+    if "글자녹" in c: return [_jg_name(k, z, False) for k, _, z in cols if k in c["글자녹"] and z == ROK[day]]
+    if "녹손상" in c:
+        return [names(p) + f" {k}" for k in c["녹손상"] for p in _jg_zhi_pairs(ctx, k) if ROK[day] in (cols[p[0]][2], cols[p[1]][2])]
+    if any(k in c for k in ("운무근", "운통근", "운뿌리", "운투출")):
+        if not ctx["unse"]: return []
+        (ug, uz), natal = ctx["unse"], cols[:-1]
+        clash = KE[OHENG[ug]] == OHENG_Z[uz] or KE[OHENG_Z[uz]] == OHENG[ug]
+        loose = clash and not _jg_rooted(ctx, ug, [uz])                 # 干支가 서로 극하고 지장간에도 같은 오행이 없다
+        if "운무근" in c: return [f"운 {ug}{uz}"] if loose else []
+        if "운통근" in c: return [] if loose else [f"운 {ug}{uz}"]
+        if "운뿌리" in c:
+            return [f"{_jg_name(k, g, True)} → 운지 {uz}" for k, g, _ in natal
+                    if k != "일" and not _jg_rooted(ctx, g, [z for _, _, z in natal]) and _jg_rooted(ctx, g, [uz])]
+        return [f"{_jg_name(k, z, False)} 속 {ug} → 운간 {ug}" for k, _, z in natal if ug in JANGGAN[z]] \
+            if ug not in [g for _, g, _ in natal] else []
+    m = next((k for k in c if len(k) == 2 and k[0] in "년월일시운" and k[1] in "간지주"), None)
+    if m is None: raise ValueError(f"모르는 조건 {c!r}")
+    got = {k: {"간": g, "지": z, "주": g + z} for k, g, z in cols}.get(m[0])
+    return [f"{m} {got[m[1]]}"] if got and got[m[1]] in c[m] else []
+
+JOGAK_DUP = "원국에 이미 섬 — 운은 겹침"
+
+def jogak_match(pillars, unse=None):
+    """원국(과 운)에서 성립한 조각 → [(조각, 걸린 자리)]. 운을 주면 운이 관여한 것만 내고,
+    원국에 이미 선 조각에 운이 같은 글자(천간·지지 본기의 십성이 같은 글자)를 되풀이한 것은 걸린 자리 끝에 JOGAK_DUP을 붙인다."""
+    data = jogak_table()
+    if data is None: return []
+    ctx, out = _jg_ctx(pillars, unse), []
+    natal = {p["id"]: h for p, h in jogak_match(pillars)} if unse else {}
+    chars = lambda hs, who: {next((t for t in re.findall(r"\(([^)]*)\)", h) if t in SIPSEONG_ORDER), x)
+                             for h in hs for x in re.findall(rf"[{who}][간지주] (\w+)", h)}
+    for p in data["조각"]:
+        if p.get("참고"): continue                                        # 조건을 계산하지 못하는 조각은 41번 표에만 싣는다
+        hits = [_jg_test(ctx, c) for c in p["조건"]]
+        if not all(hits) or any(_jg_test(ctx, c) for c in p.get("없어야", [])): continue
+        if unse:
+            if not any("운" in h for hs in hits for h in hs): continue
+            hits = [[h for h in hs if "운" in h] or hs for hs in hits]      # 같은 조건을 채우는 원국 글자는 덜어 운이 한 일만 남긴다
+        flat = list(dict.fromkeys(h for hs in hits for h in hs))
+        new = [h for h in flat if "운" in h]                              # 새 관계나 개수로 말하는 조각은 겹침이 아니다
+        if (p["id"] in natal and not any("—" in h or "→" in h for h in new) and not any("최소" in c for c in p["조건"])
+                and chars(new, "운") <= chars(natal[p["id"]], "년월일시")): flat.append(JOGAK_DUP)
+        out.append((p, flat))
+    return out
+
+def _jg_source(b):
+    """근거 하나의 출처 표기."""
+    if "카드" in b: return f"{b['카드']} #{b['번호']}"
+    if "권" in b: return f"{b['권']}권"
+    return b["곳"] if "곳" in b else f"{b['장']}장" if isinstance(b["장"], int) else b["장"]
+
+def yupa_contrast(pillars, unse=None):
+    """「유파 대조」: 두 유파 이상이 같은 자리를 두고 말하는 주제. 유파마다 요지와 출처, 유파끼리 갈리는 종류."""
+    data = jogak_table()
+    if data is None:
+        return {"안내": f"references/{JOGAK_DIR}/{JOGAK_TOPICS} 없음(또는 읽을 수 없음) — 23번 이견 문서로 직접 견준다"}
+    rows = jogak_match(pillars, unse)
+    ids = {p["id"] for p, _ in rows}
+    out = {}
+    for t in data["주제"]:
+        mine = [(p, h) for p, h in rows if p["주제"] == t["id"]]
+        notes = [c for c in data["대조"] if c["주제"] == t["id"] and set(c["조각"]) <= ids]
+        if all(c.get("상시") for c in notes): continue                   # 거의 모든 명조에 서는 일반론뿐이면 싣지 않는다(41번 표에 있다)
+        by = {}
+        for p, hits in mine:
+            src = "·".join(dict.fromkeys(_jg_source(b) for b in p["근거"]))
+            if p["등급"] in ("가설", "후보"): src += f"; {p['등급']}"
+            if JOGAK_DUP in hits: src += f"; {JOGAK_DUP}"
+            more = "; 따로 볼 것: " + " / ".join(p["미정"]) if p.get("미정") else ""
+            by.setdefault(p["유파"], []).append(f"{p['결과']} ({src}{more})")
+        out[t["제목"]] = {"걸린 자리": list(dict.fromkeys(h for _, hs in mine for h in hs if h != JOGAK_DUP)), "유파": by,
+                        "견줌": [f"[{c['종류']}] {c['말']}" for c in notes]}
+        if "이견" in t: out[t["제목"]]["더 볼 곳"] = f"23번 이견 항목 {t['이견']}"
+    if data["없는파일"]: out["안내"] = "읽지 못한 조각 파일: " + "·".join(data["없는파일"])
+    return out or {"—": "유파끼리 견줄 자리가 없다"}
+
+def yupa_full(pillars, unse=None):
+    """「유파 조각」(--yupa): 성립한 조각 전부를 유파별로, 원문 근거와 따로 볼 조건, 같은 책에서 맞서는 말, 읽으며 고친 글자까지."""
+    data, out = jogak_table(), {}
+    if data is None: return yupa_contrast(pillars, unse)
+    title = {t["id"]: t["제목"] for t in data["주제"]}
+    for p, hits in jogak_match(pillars, unse):
+        row = {"조각": p["id"], "주제": title.get(p["주제"], p["주제"]), "층": p["층"], "걸린 자리": hits, "결과": p["결과"], "방향": p["방향"],
+               "근거": [f"「{b['글']}」({_jg_source(b)})" if "글" in b else _jg_source(b) + (" " + " ".join(b["출처"]) if b.get("출처") else "")
+                      for b in p["근거"]]}
+        if "미정" in p: row["따로 볼 것"] = p["미정"]
+        if "반대" in p: row["같은 책의 다른 말"] = [f"{b['까닭']} 「{b['글']}」({_jg_source(b)})" for b in p["반대"]]
+        if "교정" in p: row["교정"] = p["교정"]
+        out.setdefault(f"{p['유파']} [{p['등급']}]", []).append(row)
+    return out or {"—": "성립한 조각이 없다"}
+
+def samyeong_ilju(pillars):
+    """「삼명통회 일주·시」: 일주 시결, 일주×시주, 일간×시주의 길·흉 갈래. 가르는 조건을 계산하지 못하므로 두 갈래를 조건과 함께 낸다. 확인해서 고르는 일은 풀이의 몫이다(40번 §3)."""
+    data = jogak_table()
+    if data is None or not data["일주"]:
+        return {"안내": f"references/{JOGAK_DIR}/{JOGAK_ILJU} 없음(또는 읽을 수 없음)"}
+    ctx, out = _jg_ctx(pillars), {}
+    for p in data["일주"]:
+        if not all(_jg_test(ctx, c) for c in p["조건"]): continue
+        key = p["주제"] if p["id"].startswith("시단-") or len(p["조건"]) == 1 else f"{p['주제']} × {pillars[3]}시"
+        row = {"작용": p["작용"], "결과": p["결과"], "방향": p["방향"]}
+        if "미정" in p: row["가르는 것"] = p["미정"]
+        if "교정" in p: row["교정"] = p["교정"]
+        if "×" in key: row["원문"] = p["근거"][-1]["글"]                     # 달마다 갈리는 말이라 구절을 그대로 싣는다
+        row["근거"] = _jg_source(p["근거"][-1]) + ("" if p["대조"] == "PDF" else " (목판본 스캔 대조 전)")
+        out.setdefault(key, []).append(row)
     return out
 
 # ═══════════════════════ 7. 대운·세운·월운 ═══════════════════════
@@ -1080,6 +1609,8 @@ def relate_to_unse(pillars, unse_gz, label="운"):
     out["십성 인종"] = injong_report(day, uz, pillars=pillars, context=[uz], label=label)
     gr = {f"{labels[i]}간 {gans[i]}": cheongan_relations(gans[i], ug) for i in range(len(pillars))}
     out["원국과의 천간 관계"] = {k: v for k, v in gr.items() if v} or {"—": ["없음"]}
+    hit = sangsin_unse(pillars, ug, label)
+    if hit: out["상신에 미치는 작용"] = hit
     out["물상 쌍"] = mulsang_pairs([("일간", day), (label, ug)])
     rel = {}
     for i in range(len(pillars)):
@@ -1089,6 +1620,7 @@ def relate_to_unse(pillars, unse_gz, label="운"):
     combos = combo_relations([(f"{labels[i]}지", zhis[i]) for i in range(len(pillars))] + [(label, unse_gz)])
     done = [c for c in combos["완성"] if isinstance(c, dict) and c["성립"] == "운에서 완성"]
     out["3자 조합 완성"] = done or ["없음"]
+    out["유파 대조"] = yupa_contrast(pillars, unse_gz)
     out["영역"] = " / ".join(["년지=총운", "월지=직장·소속", "일지=배우자·친밀", "시지=자식·후배·결과물"][:len(pillars)])
     gm = gongmang(pillars[2])
     if uz in gm: out["공망"] = f"{uz}는 일주 기준 공망지 — 학파 이견 병기 필요"
@@ -1150,6 +1682,8 @@ def _unse_line(pillars, layers):
     row = {"간지": gz, "십신": f"{gz[0]} {sipsin(day, gz[0])} / {gz[1]} 본기 {sipsin(day, BONGI[gz[1]])}",
            "일간 운성": unseong(day, gz[1]),
            "천간 합충": stems or "없음", "지지 관계": zrel or "없음", "3자 완성": done or "없음"}
+    hit = sangsin_unse(pillars, gz[0], lab)
+    if hit: row["상신"] = hit
     if gz[1] in gongmang(pillars[2]): row["공망"] = "일주 기준"
     return row
 
@@ -1798,6 +2332,7 @@ def build_parser():
                     help="--inyeon-scan에 대운 배경을 함께 표기. 예: --inyeon-daewoon 辛未")
     ap.add_argument("--inyeon-activity", action="store_true",
                     help="--inyeon-scan에 친밀·활동 축(도화·식상·목욕·홍염)을 별도 축으로 추가. 등급 낮음 — 33_inyeon.md §5 규범 준수 필수")
+    ap.add_argument("--yupa", action="store_true", help="유파별 규칙 조각을 원문 근거와 함께 모두 낸다 (읽는 법: references/40_yupa_jogak.md). 기본 출력은 유파끼리 갈리거나 맞는 자리만 싣는다")
     ap.add_argument("--brief", action="store_true", help="⚠️ 규범 문장·대형 참고표를 뺀 요약 출력 (규범은 references 문서에 있다)")
     ap.add_argument("--json", action="store_true", help="한 줄짜리 압축 JSON 출력 (기본은 들여쓴 JSON)")
     ap.add_argument("--export-tables", action="store_true", help="장간·관계·신살 표를 JSON으로 내보낸다 (웹 엔진·일치 검사용)")
@@ -1824,7 +2359,7 @@ def main(argv=None):
                              ("--injong", a.injong), ("--injong-year", a.injong_year is not None), ("--inyeon", a.inyeon),
                              ("--combo-year", a.combo_year is not None), ("--combo-daewoon", a.combo_daewoon), ("--day", a.day),
                              ("--yongsin", a.yongsin), ("--yongsin-role", a.yongsin_role), ("--inyeon-scan", a.inyeon_scan),
-                             ("--inyeon-daewoon", a.inyeon_daewoon), ("--inyeon-activity", a.inyeon_activity)] if on]
+                             ("--inyeon-daewoon", a.inyeon_daewoon), ("--inyeon-activity", a.inyeon_activity), ("--yupa", a.yupa)] if on]
     place_opts = [o for o, on in [("--place", a.place), ("--zone", a.zone), ("--tz", a.tz is not None)] if on]
     jang = ["--janggan"] if a.janggan != JANGGAN_DEFAULT else []          # 세운표·표 내보내기는 장간표를 쓰지 않는다
     for opt in ("birth", "place", "zone", "pillars", "relate", "combo", "injong", "yongsin", "inyeon_scan", "inyeon_daewoon", "combo_daewoon", "day"):
@@ -1908,7 +2443,10 @@ def main(argv=None):
         _emit(res, a); return
     res = analyze_pillars(ps)
     res.update(extra)
-    if a.relate: res["운 대입"] = relate_to_unse(ps, a.relate)
+    if a.yupa: res["유파 조각"] = yupa_full(ps)
+    if a.relate:
+        res["운 대입"] = relate_to_unse(ps, a.relate)
+        if a.yupa: res["운 대입"]["유파 조각"] = yupa_full(ps, a.relate)
     if a.combo is not None:
         try:
             res["조합 판정"] = combo_report(ps, a.combo)
