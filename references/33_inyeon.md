@@ -3,6 +3,7 @@
 > **읽는 시점**: 배우자·연애·궁합·인연 시기 질문. 반드시 격국·용신 판정(SKILL.md Step 3.5~7)을 **먼저 끝낸 뒤** 진입한다.
 > 선행 문서: `21_jeokcheonsu_gangyak.md`(강약) · `25_byeongyak.md`(병약·조토불생금) · `22_hapchung_shinsal.md`(합충) · `32_injong.md`(인종)
 > 계산: `scripts/saju_calc.py --inyeon --yongsin <오행> --inyeon-scan <Y0:Y1>`
+> 책마다의 말: 원국 출력의 `육친`(`--gender M` 또는 `F`)이 배우자·자식·부모·형제·여명을 삼명통회·연해자평·적천수·선운으로 나누어 낸다. 아래 축의 판정을 마친 뒤 장면을 그릴 때 쓰고, 읽는 법은 `40_yupa_jogak.md` §3이다.
 
 ---
 

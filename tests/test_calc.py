@@ -435,7 +435,7 @@ def test_cli_time_unknown():                              # errata #38 — 시�
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--relate", "丙午", "--year-fortune", "2026"],
     ["--year-fortune", "2026", "--inyeon"],
     ["--pillars", "己卯 乙亥"],
-    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--gender", "M"],                 # --pillars는 대운을 내지 않는다
+    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--gender", "M", "--day", "2026-12-25"],   # --pillars의 성별은 육친 조각에만 쓴다(대운은 내지 않는다)
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--zasi", "same"],
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--place", "부산"],               # --injong-year 없이
     ["--year-fortune", "2026", "--yongsin", "水"],
@@ -451,6 +451,12 @@ def test_cli_conflicting_modes(argv):                     # 한쪽 옵션을 말
     with pytest.raises(SystemExit) as e:
         run_cli(*argv)
     assert isinstance(e.value.code, str)
+
+
+def test_pillars_with_gender_only_adds_kin():
+    a, b = (json.loads(run_cli("--pillars", "己卯 乙亥 辛巳 戊戌", *g, "--json")) for g in ([], ["--gender", "F"]))
+    assert "안내" in a["육친"] and "안내" not in b["육친"] and "대운" not in b
+    assert {k: v for k, v in a.items() if k != "육친"} == {k: v for k, v in b.items() if k != "육친"}
 
 
 def test_daewoon_age_display_matches_start_age():
@@ -1091,9 +1097,12 @@ def test_yupa_marks_what_natal_already_has():
     again = _hit("丁亥 癸丑 庚辰 癸未", "癸亥")
     assert again["자평-상관견관-금수병투"][-1] == S.JOGAK_DUP
     assert all(S.JOGAK_DUP not in hs for hs in _hit("丁亥 癸丑 庚辰 癸未").values())
-    # 개수로 말하는 조각(제복하는 운을 또 만나면)과 새로 온 다른 십성은 겹침이 아니다
+    # 운에서 또 만나는 것을 따로 말한 조각(제복하는 운을 또 만나면)과 새로 온 다른 십성은 겹침이 아니다
     assert S.JOGAK_DUP not in _hit("丙申 丙申 甲子 庚午", "丙午")["삼명-제살-과"]
     assert S.JOGAK_DUP not in _hit("己亥 乙亥 癸亥 癸亥", "丁亥")["자평-허투"]
+    # 원국에서 이미 찬 개수에 운이 하나 더한 것은 겹침이다. 개수를 운이 채우면 겹침이 아니다
+    assert _hit("壬申 辛亥 辛卯 戊戌", "甲子")["적천수-辛-낙수"][-1] == S.JOGAK_DUP
+    assert S.JOGAK_DUP not in _hit("壬戌 己酉 辛卯 戊戌", "壬子")["적천수-辛-낙수"]
 
 
 def test_yupa_original_conditions():
@@ -1181,3 +1190,90 @@ def test_yupa_cli():
     assert "유파 조각" in json.loads(run_cli("--pillars", EX, "--relate", "丁未", "--yupa", "--json"))["운 대입"]
     with pytest.raises(SystemExit):
         run_cli("--pillars", EX, "--yupa", "--day", "오늘")
+
+
+def test_jogak_condition_vocabulary():
+    """40번 §5의 조건 어휘 — 辛日 亥月 명조 하나를 손으로 센 값."""
+    t = lambda c, ps=EX, unse=None, gender=None: S._jg_test(S._jg_ctx(ps.split(), unse, gender), c)
+    assert t({"월령상태": ["휴"]}) and not t({"월령상태": ["왕", "상"]})                 # 금이 수를 낳는 달
+    assert t({"별": ["편재"], "월령": ["상"]}) and not t({"별": ["편재"], "월령": ["사"]})  # 乙은 水가 낳아 준다
+    assert t({"별": ["편재"], "자리": "월", "운성": ["사"]}) == ["월지 亥(편재 乙의 사)"]
+    assert t({"별": ["정재"], "숨음": True}) == ["월지 亥 속 甲"]
+    assert not t({"별": ["정재"], "숨음": True, "자리": ["일"]})                           # 자리를 준 숨음은 그 지지만 본다
+    assert t({"장간": ["丁"]}) == ["시지 戌 속 丁"] and not t({"장간": ["丁"], "밖": ["戌"]})
+    assert len(t({"오행": ["土"]})) == 3 and len(t({"오행": ["土"], "층": "간"})) == 2
+    assert not t({"오행": ["金"]})                                                       # 일간은 세지 않는다
+    full = "己未 乙亥 辛卯 戊戌"
+    assert t({"국": ["편재"]}, full) and t({"국": ["木"], "종류": "삼합"}, full)
+    assert not t({"국": ["木"], "종류": "방합"}, full) and not t({"국": ["편재"]})
+    assert t({"글자뿌리": ["乙"]}) and not t({"글자뿌리": ["乙", "丙"]})                   # 적은 글자가 모두 드러나 뿌리를 두어야 한다
+    assert not t({"글자뿌리": ["丙"]}, "己亥 丙子 辛亥 戊子")
+    assert t({"성별": "F"}, gender="F") and not t({"성별": "F"}, gender="M") and not t({"성별": "F"})
+
+
+def test_jogak_relation_with_letters_and_seat():               # errata #60 — 관계 조건이 글자 조건으로 읽혔다
+    ctx = lambda s: S._jg_ctx(s.split())
+    c = {"관계": "충", "글자": ["巳", "亥"], "자리": ["월", "일"]}
+    assert S._jg_test(ctx(EX), c) == ["월지 亥—일지 巳"]
+    assert not S._jg_test(ctx("己巳 乙亥 辛卯 戊戌"), c)           # 충은 있으나 년월이다
+    assert not S._jg_test(ctx("己卯 乙亥 辛亥 戊戌"), c)           # 글자는 있으나 충이 없다
+
+
+def test_jogak_guk_already_full():
+    """원국에서 이미 찬 삼합에 운이 같은 글자를 더해도 새 국으로 적지 않는다. 운이 채운 국은 자리와 함께 적는다."""
+    t = lambda ps, unse: S._jg_test(S._jg_ctx(ps.split(), unse), {"국": ["水"], "종류": "삼합"})
+    assert t("壬申 辛亥 甲子 戊辰", "甲子") == ["년지 申—일지 子—시지 辰 水국"]
+    assert t("壬申 辛亥 甲午 戊辰", "甲子") == ["년지 申—시지 辰—운지 子 水국"]
+
+
+def test_wolli_reaches_root():
+    """모든 원리가 근본까지 이어지고, 조각이 가리키는 원리는 모두 있다. 추론은 표시된다."""
+    table = S.wolli_table()
+    assert all(S.wolli_path(n).endswith("음양") for n in table)
+    assert S.wolli_path("왕상휴수사") == "왕상휴수사 ← 사시 ← 오행 ← 음양"
+    assert "기후와 생극(추론)" in S.wolli_path("기후와 생극")
+    assert {w for p in S.jogak_table()["조각"] for w in p.get("원리", [])} <= set(table)
+
+
+def test_johu_reason_and_clauses():
+    why = S.johu_reason("辛", "亥", ["壬", "丙"])
+    assert any("한난" in x for x in why["丙(정관)"]) and any("씻는다" in x for x in why["壬(상관)"])
+    assert "풀리지 않는다" in S.johu_reason("辛", "亥", ["乙"])["乙(편재)"][0]
+    rows = S.johu_clauses("甲子 丙子 丁巳 己酉".split())
+    assert rows and all("「" in r for r in rows)
+    assert not any("己多合甲" in r for r in rows)                   # 己 하나는 「己多」가 아니다
+    assert not S.johu_clauses(EX.split())                          # 「己多有戊」도 마찬가지다
+    assert any("己多有戊" in r for r in S.johu_clauses("己丑 乙亥 辛未 戊戌".split()))      # 丑·未에 든 己까지 센다
+    assert not any("一派壬水" in r for r in S.johu_clauses("壬子 甲辰 乙卯 壬午".split()))     # 물 셋
+    assert any("一派壬水" in r for r in S.johu_clauses("壬子 甲辰 乙亥 壬子".split()) + S.johu_clauses("壬子 甲辰 乙亥 丙子".split()))
+    far = S.johu_clauses("甲子 乙亥 甲寅 丙寅".split())              # 「甲多制戊，庚金无根」 — 庚이 드러나 있어야 한다
+    assert not any("庚金无根" in r for r in far)
+    assert any("庚金无根" in r for r in S.johu_clauses("庚子 丁亥 甲寅 甲子".split()))
+
+
+def test_mulsang_split_and_groups():
+    assert any(x.startswith("乙·戊") for x in S.mulsang_split(EX.split()))
+    kin = S.jogak_group("육친", EX.split())
+    assert "안내" in kin and "배우자와 인연" in kin
+    m, f = S.jogak_group("육친", EX.split(), None, "M"), S.jogak_group("육친", EX.split(), None, "F")
+    assert "안내" not in m and m != f
+    assert "여명" not in " ".join(m) and set(S.jogak_group("사람", EX.split())) <= {"성정과 용모", "질병", "부귀빈천과 수요", "수요"}
+    wife = lambda sex: "아내를 두기 어렵다" in str(S.jogak_group("육친", "己卯 乙亥 庚申 庚辰".split(), None, sex))
+    assert wife("M") and not wife("F")                             # 처를 말하는 조각은 여명에 내지 않는다
+    natal = {p["id"] for p, _ in S.jogak_match(EX.split())}          # 운에서는 새로 선 것만
+    assert not natal & {p["id"] for p, _ in S.jogak_new(EX.split(), "丁未")}
+
+
+def test_yupa_contrast_is_between_books():
+    """대조는 서로 다른 책을 맞대고, 가리키는 조각이 모두 있다."""
+    data = S.jogak_table()
+    book = {p["id"]: p["유파"].split("(")[0] for p in data["조각"]}
+    assert all(len({book[i] for i in c["조각"]}) > 1 for c in data["대조"])
+
+
+def test_jogak_iron_original_conditions():
+    """이론 조각의 전제 — 四柱에 없으면 서지 않고, 조각마다 원문이 있다."""
+    rows = [p for p in S.jogak_table()["조각"] if p["유파"] in ("삼명통회(이론)", "연해자평(이론)")]
+    assert len(rows) == 1446 and all(any(b.get("글") for b in p["근거"]) for p in rows)
+    assert all(p["조건"] or p.get("참고") for p in rows)
+    assert "부모" in {p["주제"] for p in rows}
