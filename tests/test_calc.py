@@ -1091,12 +1091,19 @@ def test_yupa_marks_what_natal_already_has():
     again = _hit("丁亥 癸丑 庚辰 癸未", "癸亥")
     assert again["자평-상관견관-금수병투"][-1] == S.JOGAK_DUP
     assert all(S.JOGAK_DUP not in hs for hs in _hit("丁亥 癸丑 庚辰 癸未").values())
+    # 개수로 말하는 조각(제복하는 운을 또 만나면)과 새로 온 다른 십성은 겹침이 아니다
+    assert S.JOGAK_DUP not in _hit("丙申 丙申 甲子 庚午", "丙午")["삼명-제살-과"]
+    assert S.JOGAK_DUP not in _hit("己亥 乙亥 癸亥 癸亥", "丁亥")["자평-허투"]
 
 
 def test_yupa_original_conditions():
     """원문이 붙인 한정 — 금수상관의 병투, 제살의 재·인, 여름 목의 도식, 재관이 지지에 없는 허투."""
     book = _hit("戊申 甲子 庚午 丁丑")                                # 41장의 승상 명조 — 藏癸露丁, 戊甲爲輔
     assert "자평-상관견관-금수" in book and "자평-상관견관-금수병투" not in book
+    assert any("겨울 금수상관" in x for x in S.yupa_contrast("戊申 甲子 庚午 丁丑".split())["상관과 정관이 함께 투출할 때"]["견줌"])
+    assert "자평-상관견관-금수" not in _hit("甲戌 丙子 辛巳 戊子")     # 癸는 辛의 식신 — 상관이 없으면 금수상관이 아니다
+    assert "자평-상관견관-추금" in _hit("己卯 甲申 庚子 丁亥")         # 14장 秋金遇水 — 壬癸가 투출하지 않아야 한다
+    assert "자평-상관견관-추금" not in _hit("癸卯 庚申 庚子 丁亥")
     both = _hit("丁亥 癸丑 庚辰 癸未")
     assert "자평-상관견관-금수병투" in both and not {"자평-상관견관-금수", "자평-상관견관"} & set(both)
     byid = {p["id"]: p for p in S.jogak_table()["조각"]}
@@ -1105,6 +1112,7 @@ def test_yupa_original_conditions():
     assert no("자평-제살", "丁卯 己酉 丁未 癸卯") is False and no("자평-제살", "甲子 己酉 丁未 癸卯")      # 정인 투출
     assert no("자평-도식", "壬午 丙午 甲子 壬申") and not no("자평-도식", "壬午 丙子 甲子 壬申")
     assert no("삼명-허투", "戊子 甲寅 甲午 己丑") and not no("삼명-허투", "戊子 甲寅 甲午 己亥")
+    assert "삼명-허투" in _hit("甲申 丙子 庚子 丙子", "甲午")          # 왕운이 와도 원국 지지에 재관이 없는 것은 그대로다
     rok = "신살-건록-역마동향"                                       # 고상녹마 — 甲子년이 丙寅을 보면 동향이라도 길하지 않다
     assert rok not in _hit("甲子 丙寅 甲午 己巳") and rok in _hit("甲申 丙寅 甲午 己巳")
 

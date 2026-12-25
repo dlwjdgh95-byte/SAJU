@@ -1291,11 +1291,13 @@ JOGAK_DUP = "원국에 이미 섬 — 운은 겹침"
 
 def jogak_match(pillars, unse=None):
     """원국(과 운)에서 성립한 조각 → [(조각, 걸린 자리)]. 운을 주면 운이 관여한 것만 내고,
-    운이 새 관계를 만들지 않고 이미 선 조건에 글자만 더한 것은 걸린 자리 끝에 JOGAK_DUP을 붙인다."""
+    원국에 이미 선 조각에 운이 같은 글자(천간·지지 본기의 십성이 같은 글자)를 되풀이한 것은 걸린 자리 끝에 JOGAK_DUP을 붙인다."""
     data = jogak_table()
     if data is None: return []
     ctx, out = _jg_ctx(pillars, unse), []
-    natal = {p["id"] for p, _ in jogak_match(pillars)} if unse else set()
+    natal = {p["id"]: h for p, h in jogak_match(pillars)} if unse else {}
+    chars = lambda hs, who: {next((t for t in re.findall(r"\(([^)]*)\)", h) if t in SIPSEONG_ORDER), x)
+                             for h in hs for x in re.findall(rf"[{who}][간지주] (\w+)", h)}
     for p in data["조각"]:
         if p.get("참고"): continue                                        # 조건을 계산하지 못하는 조각은 41번 표에만 싣는다
         hits = [_jg_test(ctx, c) for c in p["조건"]]
@@ -1304,7 +1306,9 @@ def jogak_match(pillars, unse=None):
             if not any("운" in h for hs in hits for h in hs): continue
             hits = [[h for h in hs if "운" in h] or hs for hs in hits]      # 같은 조건을 채우는 원국 글자는 덜어 운이 한 일만 남긴다
         flat = list(dict.fromkeys(h for hs in hits for h in hs))
-        if p["id"] in natal and not any("운" in h and ("—" in h or "→" in h) for h in flat): flat.append(JOGAK_DUP)
+        new = [h for h in flat if "운" in h]                              # 새 관계나 개수로 말하는 조각은 겹침이 아니다
+        if (p["id"] in natal and not any("—" in h or "→" in h for h in new) and not any("최소" in c for c in p["조건"])
+                and chars(new, "운") <= chars(natal[p["id"]], "년월일시")): flat.append(JOGAK_DUP)
         out.append((p, flat))
     return out
 
