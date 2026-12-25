@@ -1404,9 +1404,10 @@ def jogak_match(pillars, unse=None, gender=None):
             if not any("운" in h for hs in hits for h in hs): continue
             hits = [[h for h in hs if "운" in h] or hs for hs in hits]      # 같은 조건을 채우는 원국 글자는 덜어 운이 한 일만 남긴다
         flat = list(dict.fromkeys(h for hs in hits for h in hs))
-        new = [h for h in flat if "운" in h]                              # 새 관계나 개수로 말하는 조각은 겹침이 아니다
-        if (p["id"] in natal and not any("—" in h or "→" in h for h in new) and not any("최소" in c for c in p["조건"])
-                and chars(new, "운") <= chars(natal[p["id"]], "년월일시")): flat.append(JOGAK_DUP)
+        if p["id"] in natal and not p.get("거듭"):                          # 새 관계(—·→)나 원국에 없던 글자를 들인 것은 겹침이 아니다. 원국에서 이미 찬 개수에 하나 더한 것은 겹침이다
+            fresh = [h for c, hs in zip(p["조건"], hits) if "최소" not in c for h in hs if "운" in h]
+            if not any("—" in h or "→" in h for h in flat if "운" in h) and chars(fresh, "운") <= chars(natal[p["id"]], "년월일시"):
+                flat.append(JOGAK_DUP)
         out.append((p, flat))
     return out
 

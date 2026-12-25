@@ -1097,9 +1097,12 @@ def test_yupa_marks_what_natal_already_has():
     again = _hit("丁亥 癸丑 庚辰 癸未", "癸亥")
     assert again["자평-상관견관-금수병투"][-1] == S.JOGAK_DUP
     assert all(S.JOGAK_DUP not in hs for hs in _hit("丁亥 癸丑 庚辰 癸未").values())
-    # 개수로 말하는 조각(제복하는 운을 또 만나면)과 새로 온 다른 십성은 겹침이 아니다
+    # 운에서 또 만나는 것을 따로 말한 조각(제복하는 운을 또 만나면)과 새로 온 다른 십성은 겹침이 아니다
     assert S.JOGAK_DUP not in _hit("丙申 丙申 甲子 庚午", "丙午")["삼명-제살-과"]
     assert S.JOGAK_DUP not in _hit("己亥 乙亥 癸亥 癸亥", "丁亥")["자평-허투"]
+    # 원국에서 이미 찬 개수에 운이 하나 더한 것은 겹침이다. 개수를 운이 채우면 겹침이 아니다
+    assert _hit("壬申 辛亥 辛卯 戊戌", "甲子")["적천수-辛-낙수"][-1] == S.JOGAK_DUP
+    assert S.JOGAK_DUP not in _hit("壬戌 己酉 辛卯 戊戌", "壬子")["적천수-辛-낙수"]
 
 
 def test_yupa_original_conditions():
@@ -1240,6 +1243,7 @@ def test_johu_reason_and_clauses():
     assert rows and all("「" in r for r in rows)
     assert not any("己多合甲" in r for r in rows)                   # 己 하나는 「己多」가 아니다
     assert not S.johu_clauses(EX.split())                          # 「己多有戊」도 마찬가지다
+    assert any("己多有戊" in r for r in S.johu_clauses("己丑 乙亥 辛未 戊戌".split()))      # 丑·未에 든 己까지 센다
     assert not any("一派壬水" in r for r in S.johu_clauses("壬子 甲辰 乙卯 壬午".split()))     # 물 셋
     assert any("一派壬水" in r for r in S.johu_clauses("壬子 甲辰 乙亥 壬子".split()) + S.johu_clauses("壬子 甲辰 乙亥 丙子".split()))
     far = S.johu_clauses("甲子 乙亥 甲寅 丙寅".split())              # 「甲多制戊，庚金无根」 — 庚이 드러나 있어야 한다
