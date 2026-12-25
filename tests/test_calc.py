@@ -435,7 +435,7 @@ def test_cli_time_unknown():                              # errata #38 — 시�
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--relate", "丙午", "--year-fortune", "2026"],
     ["--year-fortune", "2026", "--inyeon"],
     ["--pillars", "己卯 乙亥"],
-    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--gender", "M"],                 # --pillars는 대운을 내지 않는다
+    ["--pillars", "己卯 乙亥 辛巳 戊戌", "--gender", "M", "--day", "2026-12-25"],   # --pillars의 성별은 육친 조각에만 쓴다(대운은 내지 않는다)
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--zasi", "same"],
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--place", "부산"],               # --injong-year 없이
     ["--year-fortune", "2026", "--yongsin", "水"],
@@ -451,6 +451,12 @@ def test_cli_conflicting_modes(argv):                     # 한쪽 옵션을 말
     with pytest.raises(SystemExit) as e:
         run_cli(*argv)
     assert isinstance(e.value.code, str)
+
+
+def test_pillars_with_gender_only_adds_kin():
+    a, b = (json.loads(run_cli("--pillars", "己卯 乙亥 辛巳 戊戌", *g, "--json")) for g in ([], ["--gender", "F"]))
+    assert "안내" in a["육친"] and "안내" not in b["육친"] and "대운" not in b
+    assert {k: v for k, v in a.items() if k != "육친"} == {k: v for k, v in b.items() if k != "육친"}
 
 
 def test_daewoon_age_display_matches_start_age():
