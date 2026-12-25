@@ -1142,6 +1142,15 @@ def _jogak_conditions(conds):
             yield from _jogak_conditions(c.get(k, []))
 
 
+def _jogak_strays(c):
+    """글자·간지·운성·오행처럼 고를 수 있는 값이 정해진 칸에 섞인 다른 값. 계산기는 이런 값을 그냥 지나쳐 조건이 넓어진다."""
+    gan, zhi, ganzhi = set(S.GAN), set(S.ZHI), {S.ganzhi(i) for i in range(60)}
+    allowed = {"글자": gan | zhi, "장간": gan, "글자뿌리": gan, "밖": zhi, "오행": set("木火土金水"), "월령상태": set("왕상휴수사"),
+               "국": set("木火土金水") | set(S.SIPSEONG_ORDER), "운성": set(S.UNSEONG12), "월령": set("왕상휴수사")}
+    allowed |= {k + part: v for k in S.JOGAK_COLS for part, v in (("간", gan), ("지", zhi), ("주", ganzhi))}
+    return sorted(v for k, ok in allowed.items() for v in set(c.get(k, [])) - ok)
+
+
 WOLLI_BOOKS = {"삼명통회": "samyeong.json", "연해자평": "yeonhae.json", "적천수": "jeokcheon.json", "궁통보감": "johu.json", "자평진전": "japyeong.json"}
 WOLLI_KINDS = {"근본", "생극", "왕쇠", "조절", "관계", "쓰임"}
 
@@ -1213,6 +1222,8 @@ def check_jogak():
                 tens |= {t for v in c.get("순서", {}).values() for t in v}
                 if tens - set(S.SIPSEONG_ORDER) - {"일간"}:
                     problems.append(f"{where}: 모르는 십성 {sorted(tens - set(S.SIPSEONG_ORDER))}")
+                stray = _jogak_strays(c)
+                if stray: problems.append(f"{where}: 없는 값 {stray}")
                 if set(c.get("격", [])) - {g for _, g in S.GYEOK_GUN}:
                     problems.append(f"{where}: 모르는 격군 {c['격']}")
                 seats = {v for x in sides for v in x.get("기둥") or []}
