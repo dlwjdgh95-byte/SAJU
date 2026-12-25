@@ -917,3 +917,124 @@ def test_day_spec_today_and_errors():
     for bad in (["--day", "오늘", "--combo-year", "2027"], ["--day", "오늘", "--relate", "丙午"], ["--day", " "]):
         with pytest.raises(SystemExit):
             run_cli("--pillars", DAY_P, *bad)
+
+
+# ── 상신(相神) 고리 — references/39_sangsin.md ───────────────────────
+
+def _corpus():
+    out = {}
+    for l in open(os.path.join(ROOT, "references", "24_japyeong_cases.md"), encoding="utf-8"):
+        m = re.match(r"^### (\S+)\. .*?〔(.+?)〕", l)
+        if m: out[m.group(1)] = m.group(2).split()
+    return out
+
+
+def _chain_ids(ps):
+    gun = S.gyeok_gun(S.gyeok_candidates(ps)["후보"][0]["격"])
+    return {c["조각"]["id"] for c in S.sangsin_chains(ps, gun)[0]}
+
+
+def test_sangsin_matches_original_cases():
+    """원문이 상신을 직접 말한 명조에서 그 고리가 나온다. 어긋남은 39번 §5에 적은 하나뿐이다."""
+    cases = _corpus()
+    want = [(m, r["id"]) for r in S.sangsin_table()["적용"] for m in r.get("명조", [])]
+    miss = [(m, i) for m, i in want if i not in _chain_ids(cases[m])]
+    assert miss == [("论偏官-03", "칠살격-인-재")]
+    named = {m for m, _ in want}
+    more = {m for m, ps in cases.items() if _chain_ids(ps) - {i for n, i in want if n == m}}
+    assert (len(cases), len(named), len(want), len(more)) == (86, 41, 43, 14)      # 39번 §5의 숫자
+
+
+@pytest.mark.parametrize("gans, i, j, hap, passes", [
+    # 20장 — 기준을 뽑는 데 쓰지 않은 예
+    ("癸甲丙戊", 3, 0, True, False), ("戊癸丙甲", 0, 1, True, True), ("甲癸丙戊", 3, 1, True, True),
+    ("癸辛丙己", 3, 0, False, False), ("癸己丙辛", 1, 0, False, True),
+    ("壬戊辛丙", 0, 3, False, False), ("丙壬辛戊", 1, 0, False, True), ("戊丙辛壬", 3, 1, False, True),
+    # 5·13·31·33·41장
+    ("甲庚丙己", 0, 3, True, False), ("丙戊辛壬", 3, 0, False, False), ("甲壬乙戊", 3, 1, False, False),
+    ("庚戊戊丙", 3, 0, False, False), ("丁己戊壬", 3, 0, False, False),
+])
+def test_sangsin_gap(gans, i, j, hap, passes):
+    act = [(a, k) for a, k in S._stem_acts(list(gans), i, j)]
+    assert [a for a, _ in act] == ["합거" if hap or frozenset((gans[i], gans[j])) in S.CHEONGAN_HAP else "제복"]
+    assert (act[0][1] is None) is passes
+
+
+def test_sangsin_gap_known_conflict():
+    """일간이 낀 간격은 원전 용례가 갈린다 — 막힘으로 내되 후보라고 밝힌다."""
+    rep = S.sangsin_report("戊戌 甲子 丁未 庚戌".split())
+    assert any("庚(정재) → 월간 甲(정인)" in x and "후보" in x for x in rep["간격에 막힘"])
+    assert any("시간 庚의 제복(일간이 낀 후보)" in x for r in rep["고리"] for x in r.get("상신 손상", []))
+
+
+def test_sangsin_unse_grades():
+    ps = "乙亥 乙酉 乙卯 丁丑".split()                     # 论偏官-01, 상신은 시간 丁 하나
+    hap, = S.sangsin_unse(ps, "壬", "세운")
+    assert "합거" in hap and hap.endswith("[규칙]")
+    assert S.sangsin_unse(ps, "壬", "월운")[0].endswith("[후보]")
+    assert "제복" in S.sangsin_unse(ps, "癸", "대운")[0]
+    assert all(S.sangsin_unse(ps, g, "세운") == [] for g in "甲乙丙丁戊己庚辛")
+    # 상신이 둘이면 남은 상신을 적는다 (论正官-05)
+    assert "남은 상신 년간 丁" in S.sangsin_unse("丁丑 壬寅 己巳 丙寅".split(), "辛", "세운")[0]
+    # 운 천간이 일간과 같으면 합거가 아니라 쟁합 (5장 「本身十干合之，不为合去」)
+    line, = S.sangsin_unse("辛丑 己亥 己丑 甲戌".split(), "己", "세운")
+    assert ": 쟁합 —" in line and line.endswith("[후보]")
+
+
+def test_sangsin_unse_vs_chwiun():
+    """상신을 합·극하는 운과 취운 장의 말을 견준 수 — 39번 §5의 숫자."""
+    tot = {"일치": 0, "반대": 0, "언급 없음": 0}
+    for r in S.sangsin_table()["적용"]:
+        un = r.get("취운", {})
+        if not un.get("꺼림") and not un.get("반김"): continue
+        seen = {(S.sipsin(d, x), frozenset((u, x)) in S.CHEONGAN_HAP, S.sipsin(d, u))
+                for d in S.GAN for x in S.GAN for u in S.GAN
+                if d not in (x, u) and S.sipsin(d, x) in r["상신"]["십성"]
+                and (frozenset((u, x)) in S.CHEONGAN_HAP or S.KE[S.OHENG[u]] == S.OHENG[x])}
+        for _, _, u in seen:
+            tot["일치" if u in un["꺼림"] else "반대" if u in un["반김"] else "언급 없음"] += 1
+    assert tot == {"일치": 58, "반대": 18, "언급 없음": 64}
+
+
+def test_sangsin_without_data(monkeypatch, tmp_path):
+    monkeypatch.setattr(S, "REF_DIR", str(tmp_path))
+    ps = "己卯 乙亥 辛巳 戊戌".split()
+    assert "sangsin.json 없음" in S.sangsin_report(ps)["안내"]
+    assert S.sangsin_unse(ps, "甲", "세운") == []
+
+
+def test_sangsin_all_pillars_run():
+    """어떤 월·일·시 조합이나 3기둥에서도 멈추지 않는다."""
+    for m in range(60):
+        for d in range(60):
+            ps = [S.ganzhi((m * 7) % 60), S.ganzhi(m), S.ganzhi(d), S.ganzhi((m + d * 13) % 60)]
+            for p in (ps, ps[:3]):
+                S.sangsin_report(p)
+                S.sangsin_unse(p, S.GAN[(m + d) % 10], "세운")
+
+
+def test_sangsin_bigyeon_control_is_not_rivalry():
+    """비견이 재를 제복하는 것은 쟁합이 아니다 (论印绶-12)."""
+    row, = S.sangsin_report("丙午 庚寅 丙午 癸巳".split())["고리"]
+    assert row["고리"].endswith("제복") and "쟁합" not in row
+
+
+def test_sangsin_review_cases():
+    """별도 검토에서 나온 자리 — 겹친 상신, 일간과 같은 상신, 기신까지 건드리는 운, 합하는 짝, 자리 조건, 먼 구응."""
+    run = lambda ps, g: S.sangsin_unse(ps.split(), g, "세운")
+    assert all("남은 상신" not in x for x in run("己未 庚午 辛未 己亥", "甲"))            # 두 己가 함께 합거된다
+    line, = run("丙午 庚寅 丙午 癸巳", "辛")                                         # 상신 丙이 일간과 같은 글자
+    assert ": 쟁합 —" in line and line.endswith("[후보]")
+    line, = [x for x in run("壬寅 丁未 乙亥 辛巳", "丁") if "시간 辛" in x]             # 운 丁이 기신 壬까지 합한다
+    assert "상쇄된다" in line and "커진다" not in line and line.endswith("[후보]")
+    rows = S.sangsin_report("丁巳 辛亥 辛巳 壬辰".split())
+    assert "시간 壬(상관) → 년간 丁(편관): 합거(년간과 시간이 멀어 반합)" in json.dumps(rows, ensure_ascii=False)
+    assert "록겁격-재-정관" not in _chain_ids("丙寅 庚子 癸酉 戊午".split())             # 관이 재와 인 사이에 없다
+    assert "왕지 없음" in json.dumps(S.sangsin_report("乙卯 甲申 己亥 戊辰".split()), ensure_ascii=False)
+    assert "시간 壬의 합거(멀어 약함)" in json.dumps(S.sangsin_report("丁卯 庚戌 丁卯 壬寅".split()), ensure_ascii=False)
+
+
+def test_sangsin_broken_data(monkeypatch, tmp_path):
+    (tmp_path / "sangsin.json").write_text("404: Not Found", encoding="utf-8")
+    monkeypatch.setattr(S, "REF_DIR", str(tmp_path))
+    assert "안내" in S.sangsin_report("己卯 乙亥 辛巳 戊戌".split())

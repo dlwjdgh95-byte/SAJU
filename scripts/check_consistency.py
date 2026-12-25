@@ -36,6 +36,10 @@ check_consistency.py — 문서와 코드가 같은 표를 쓰는지, 문서 구
        '관계' 줄은 saju_calc.mulsang_relation과 같아야 하고, 시점 줄의 첫 십성 낱말은 그 쪽 일간 기준 십성이어야 한다
      - 등급은 원문·후보·가설 가운데 하나, 원문 등급은 근거에 한문 「」 인용이 있어야 한다
      - 문서의 한문 「」 인용은 모두 적천수 사본이나 궁통보감 사본에 있어야 한다(문장부호·공백 무시, 줄임표는 조각마다)
+  11. 상신 조각(references/sangsin.json)과 39_sangsin.md
+     - 자평진전 사본(tests/fixtures/zpzq_original.txt)은 ZPZQ_SHA256으로 고정한다
+     - 조각의 근거·취운·예외·미정 인용이 적힌 장에 실제로 있는지, id·격·십성·자리·작용이 정해진 말인지, 명조가 24번에 있는지
+     - 39번 문서의 한문 「」 인용이 사본에 있는지 — 장 번호를 적었으면 그 장에
 """
 
 import glob, hashlib, json, os, re, sys
@@ -1037,12 +1041,77 @@ def check_mulsang():
             problems.append(f"38 §3 {name}: 원문 등급인데 근거에 한문 「」 인용이 없다")
 
 
+# 11 ─ 상신 조각
+ZPZQ = "tests/fixtures/zpzq_original.txt"
+ZPZQ_SHA256 = "7d20e55df06308b8d3b58a91507f1925a87eeac9742a4ffa2bcf5b90b1d818c8"
+SANGSIN_SEATS = {"천간", "월령", "회국", "반회", "지지", "월지 장간", "지지 장간"}
+
+
+def check_sangsin():
+    with open(os.path.join(ROOT, ZPZQ), "rb") as f:
+        raw = f.read()
+    if hashlib.sha256(raw).hexdigest() != ZPZQ_SHA256:
+        problems.append(f"{ZPZQ}가 고정 해시와 다르다 — 원문 사본을 다시 받았으면 ZPZQ_SHA256을 고치고 errata에 적는다")
+    chapters = [_PUNCT.sub("", c) for c in re.split(r"^## .*\n", raw.decode("utf-8"), flags=re.M)[1:]]
+    if len(chapters) != 47:
+        problems.append(f"{ZPZQ}: 47장이 아니라 {len(chapters)}장이다")
+    book = "".join(chapters)
+
+    def quote(where, ch, q):
+        if not isinstance(ch, int) or not 1 <= ch <= len(chapters):
+            problems.append(f"{where}: 장 번호 {ch!r}가 없다")
+        elif not _PUNCT.sub("", q) or not all(_PUNCT.sub("", x) in chapters[ch - 1] for x in q.split("…")):
+            problems.append(f"{where}: 인용 「{q}」이 {ch}장에 없다")
+
+    data = json.loads(read("references/sangsin.json"))
+    guns = {g for _, g in S.GYEOK_GUN}
+    acts = {p["id"] for p in data["원리"]}
+    cases = set(re.findall(r"^### (\S+)\. ", read("references/24_japyeong_cases.md"), re.M))
+    ids = [p["id"] for k in ("원리", "적용", "선후", "운") for p in data[k]]
+    for i in sorted({x for x in ids if ids.count(x) > 1}):
+        problems.append(f"sangsin.json: id {i!r}가 겹친다")
+    for kind in ("원리", "적용", "선후", "운"):
+        for p in data[kind]:
+            where = f"sangsin.json {p['id']}"
+            if not p.get("근거"):
+                problems.append(f"{where}: 근거가 없다")
+            for b in p.get("근거", []) + p.get("예외", []) + ([p["취운"]] if "취운" in p else []):
+                quote(where, b["장"], b["글"])
+            for m in p.get("미정", []):
+                for q, ch in re.findall(r"「([^」]+)」\((\d+)장\)", m):
+                    quote(where, int(ch), q)
+            if set(p.get("격", [])) - guns:
+                problems.append(f"{where}: 모르는 격군 {sorted(set(p['격']) - guns)}")
+            conds = [p[k] for k in ("기신", "상신") if k in p] + p.get("있어야", []) + p.get("없어야", [])
+            tens = [t for c in conds for t in c["십성"]] + [t for k in ("꺼림", "반김") for t in p.get("취운", {}).get(k, [])]
+            tens += p.get("먼저", []) + p.get("나중", []) if kind == "선후" else []
+            if set(tens) - set(S.SIPSEONG_ORDER):
+                problems.append(f"{where}: 모르는 십성 {sorted(set(tens) - set(S.SIPSEONG_ORDER))}")
+            seats = {s for c in conds for s in c.get("자리", [])}
+            if seats - SANGSIN_SEATS:
+                problems.append(f"{where}: 모르는 자리 {sorted(seats - SANGSIN_SEATS)}")
+            if kind == "적용":
+                if not p["작용"] or set(p["작용"]) - acts:
+                    problems.append(f"{where}: 작용 {p['작용']}이 원리 조각에 없다")
+                if set(p.get("명조", [])) - cases:
+                    problems.append(f"{where}: 24번에 없는 명조 {sorted(set(p['명조']) - cases)}")
+    txt = read("references/39_sangsin.md")
+    for m in re.finditer(r"「([^」]+)」(?:\((\d+)장\)|, (\d+)장\))?", txt):
+        q, ch = m.group(1), m.group(2) or m.group(3)
+        if not re.search(r"[\u4e00-\u9fff]", q) or re.search("[가-힣]", q):
+            continue
+        if ch:
+            quote("39번", int(ch), q)
+        elif not all(_PUNCT.sub("", x) in book for x in q.split("…")):
+            problems.append(f"39번: 인용 「{q}」이 자평진전 사본에 없다")
+
+
 def main():
     def check_doc_tables():
         check_tables([os.path.join(ROOT, "SKILL.md"), os.path.join(ROOT, "github-linked", "SKILL.md"),
                       os.path.join(ROOT, "README.md")] + sorted(glob.glob(os.path.join(REF, "*.md"))))
     checks = [check_janggan_doc, check_corpus_notes, check_shinsal_doc, check_samhyeong, check_johu, check_errata_pins,
-              check_doc_tables, check_paths, check_mulsang] + ([] if "--skip-web" in sys.argv else [check_web])
+              check_doc_tables, check_paths, check_mulsang, check_sangsin] + ([] if "--skip-web" in sys.argv else [check_web])
     for fn in checks:
         try:
             fn()

@@ -50,7 +50,7 @@ R=https://raw.githubusercontent.com/dlwjdgh95-byte/SAJU/main
 mkdir -p saju/scripts saju/references && cd saju
 curl -sSL -o scripts/saju_calc.py $R/scripts/saju_calc.py
 # 스크립트가 줄 범위를 함께 내도록 자주 쓰는 자료를 옆에 둔다 (없으면 범위 없이 항목 이름만 나온다)
-for f in johu_wonmun.json 38_mulsang.md; do curl -sSL -o references/$f $R/references/$f; done
+for f in johu_wonmun.json sangsin.json 38_mulsang.md; do curl -fsSL -o references/$f $R/references/$f; done
 pip install ephem korean-lunar-calendar tzdata --break-system-packages   # 최초 1회
 python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M
 python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌"
