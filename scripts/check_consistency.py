@@ -1116,12 +1116,12 @@ JOGAK_SOURCES = {                      # 인용을 맞대는 원문 사본과 �
     "japyeong.json": (ZPZQ, ZPZQ_SHA256),
     "seorak.json": ("tests/fixtures/seorak_pyeongju.txt", "275f917c913329988924a889da31d0f2e03afd0a6fba2ed95ed40bbfa0d93f2b"),
     "jeokcheon.json": ("tests/fixtures/jeokcheon.txt", "be800aa5053ac955f47732be4bac495e6496e533060764c56938ced9c6f239af"),
-    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "6d34c7ff7f4016e03374a54f29b88c30eefa3669e2c9db8bdfe60b68f333cc0f"),
-    "yeonhae.json": ("tests/fixtures/yeonhae_japyeong.txt", "c98186f04e912dc3e30515de192de9de29c297adf6c6981d8aa8d3a544f58f69"),
+    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "6e1c525f5bc44a46b249327285319c4a68079a3995c15a171ed6ed5c3c67ee42"),
+    "yeonhae.json": ("tests/fixtures/yeonhae_japyeong.txt", "a592a768529f762561c328f0ce507001efb384e5d7454cb10bab251632e751d8"),
 }
 JOGAK_SOURCES["johu.json"] = (SRC, SRC_SHA256)
 JOGAK_SOURCES["mulsang.json"] = ("references/38_mulsang.md", None)      # 38번이 정본이라 해시로 묶지 않고 인용과 등급만 맞춘다
-JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", S.JOGAK_ILJU)})
+JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", "samyeong_yukchin.json", S.JOGAK_ILJU)})
 JOGAK_LAYERS, JOGAK_DIRS = {"구조", "판정", "풀이"}, {"길", "흉", "양면", "중립"}
 JOGAK_KINDS = {"일치", "조건이 다름", "층이 다름", "반박"}
 JOGAK_TABLE_DOC = "references/41_yupa_table.md"
@@ -1193,7 +1193,7 @@ def check_jogak():
     for name, d in data.items():
         for p in d["조각"]:
             where = f"jogak/{name} {p.get('id')}"
-            miss = [k for k in ("id", "주제", "층", "조건", "결과", "방향", "근거") if not p.get(k)]
+            miss = [k for k in ("id", "주제", "층", "조건", "결과", "방향", "근거") if not p.get(k) and not (k == "조건" and p.get("참고"))]
             if miss:
                 problems.append(f"{where}: {'·'.join(miss)}이 비어 있다")
                 continue

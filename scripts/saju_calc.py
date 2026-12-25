@@ -966,7 +966,7 @@ def sangsin_unse(pillars, ug, label="운"):
         out.setdefault(line, f"[{grade}]")
     return [f"{k} {v}" for k, v in out.items()]
 
-def analyze_pillars(pillars):
+def analyze_pillars(pillars, gender=None):
     """4기둥(시각 모름이면 연·월·일 3기둥) → 십신·장간·오행·통근·관계·격 후보 분석 dict."""
     gans, zhis = [p[0] for p in pillars], [p[1] for p in pillars]
     gl, zl = ["년간", "월간", "일간", "시간"][:len(pillars)], list(ORIGIN_ZHI[:len(pillars)])
@@ -1007,7 +1007,10 @@ def analyze_pillars(pillars):
     if split: res["물상 갈림"] = split
     res["지지 3자 조합"] = combo_relations(list(zip(zl, zhis)))
     res["신살"] = analyze_shinsal(pillars)
-    res["유파 대조"] = yupa_contrast(pillars)
+    res["유파 대조"] = yupa_contrast(pillars, None, gender)
+    for g, name in JOGAK_GROUPS.items():
+        rows = jogak_group(g, pillars, None, gender)
+        if rows: res[name] = rows
     res["삼명통회 일주·시"] = samyeong_ilju(pillars)
     return res
 
@@ -1116,7 +1119,7 @@ def analyze_shinsal(pillars):
 JOGAK_DIR = "jogak"
 JOGAK_TOPICS = "topics.json"
 JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json", "samyeong_sinsal.json", "sunwoon.json", "maengpa.json",
-               "johu.json", "mulsang.json")
+               "johu.json", "mulsang.json", "samyeong_yukchin.json", "yeonhae.json")
 WOLLI_FILE = "wolli.json"              # 조각이 따라 나오는 상위 원리 (42번 문서)
 JOGAK_ILJU = "samyeong_ilju.json"      # 삼명통회의 일주·시주별 구절 — 유파 대조와 따로 「삼명통회 일주·시」로 낸다
 JOGAK_COLS = ("년", "월", "일", "시", "운")
@@ -1277,11 +1280,20 @@ def _jg_test(ctx, c):
         return hits if len(hits) >= c.get("최소", 1) else []
     if "국" in c:                                                         # 다 찬 삼합이나 방합. 「종류」를 주면 그 가운데 하나만 본다
         guk = {k: v for name, table in (("삼합", SAMHAP), ("방합", BANGHAP_OH)) if c.get("종류", name) == name for k, v in table.items()}
+        want = {OHENG[g] for g in GAN if sipsin(day, g) in c["국"]} | set(c["국"])      # 오행 대신 십성을 적으면 일간에서 본 그 십성의 국이다(재국·관국)
         return ["—".join(_jg_name(k, z, False) for k, _, z in cols if z in g) + f" {oh}국"
-                for g, oh in guk.items() if oh in c["국"] and all(z in [x for _, _, x in cols] for z in g)]
+                for g, oh in guk.items() if oh in want and all(z in [x for _, _, x in cols] for z in g)]
     if "월령상태" in c:                                                    # 월령에서 본 일간의 왕상휴수사
         state = wolryeong_state(OHENG[day], ctx["pillars"][1][1])
         return [f"월지 {ctx['pillars'][1][1]}({OHENG[day]}{state})"] if state in c["월령상태"] else []
+    if "별" in c:                                                         # 육친을 맡은 십성(夫星·子星)이 월령이나 한 지지에서 어떤 힘을 받는가. 있는지는 따로 묻는다
+        stars = [g for g in GAN if sipsin(day, g) in c["별"]]
+        if c.get("숨음"): return [_jg_name(k, z, False) + f" 속 {g}" for k, _, z in cols for g in JANGGAN[z] if g in stars]
+        if "월령" in c:
+            mz = ctx["pillars"][1][1]
+            return [f"월지 {mz}({sipsin(day, g)} {g} {wolryeong_state(OHENG[g], mz)})" for g in stars if wolryeong_state(OHENG[g], mz) in c["월령"]]
+        return [_jg_name(k, z, False) + f"({sipsin(day, g)} {g}의 {unseong(g, z)})" for k, _, z in cols if k == c["자리"]
+                for g in stars if unseong(g, z) in c["운성"]]
     if "성별" in c:                                                       # 성별을 모르면 성립하지 않는다
         return [{"M": "남명", "F": "여명"}[ctx["성별"]]] if ctx["성별"] == c["성별"] else []
     if "순서" in c:
@@ -1395,11 +1407,11 @@ def jogak_match(pillars, unse=None, gender=None):
         out.append((p, flat))
     return out
 
-def jogak_new(pillars, unse=None):
+def jogak_new(pillars, unse=None, gender=None):
     """성립한 조각. 운을 주면 원국에서 이미 선 것을 빼고 운이 새로 세운 것만 남긴다."""
-    if not unse: return jogak_match(pillars)
-    natal = {p["id"] for p, _ in jogak_match(pillars)}
-    return [(p, h) for p, h in jogak_match(pillars, unse) if p["id"] not in natal]
+    if not unse: return jogak_match(pillars, None, gender)
+    natal = {p["id"] for p, _ in jogak_match(pillars, None, gender)}
+    return [(p, h) for p, h in jogak_match(pillars, unse, gender) if p["id"] not in natal]
 
 def _jg_source(b):
     """근거 하나의 출처 표기."""
@@ -1416,6 +1428,7 @@ def yupa_contrast(pillars, unse=None, gender=None):
     ids = {p["id"] for p, _ in rows}
     out = {}
     for t in data["주제"]:
+        if t.get("묶음"): continue                                       # 묶음이 있는 주제는 jogak_group이 따로 낸다
         mine = [(p, h) for p, h in rows if p["주제"] == t["id"]]
         notes = [c for c in data["대조"] if c["주제"] == t["id"] and set(c["조각"]) <= ids]
         if all(c.get("상시") for c in notes): continue                   # 거의 모든 명조에 서는 일반론뿐이면 싣지 않는다(41번 표에 있다)
@@ -1432,6 +1445,29 @@ def yupa_contrast(pillars, unse=None, gender=None):
         if "이견" in t: out[t["제목"]]["더 볼 곳"] = f"23번 이견 항목 {t['이견']}"
     if data["없는파일"]: out["안내"] = "읽지 못한 조각 파일: " + "·".join(data["없는파일"])
     return out or {"—": "유파끼리 견줄 자리가 없다"}
+
+JOGAK_GROUPS = {"육친": "육친", "사람": "성정·질병·부귀빈천"}        # topics.json의 「묶음」 → 출력 이름
+
+def jogak_group(group, pillars, unse=None, gender=None):
+    """「육친」(배우자·자식·부모·형제·여명)과 「성정·질병·부귀빈천」: 성립한 조각을 주제마다 유파별로. 성별을 모르면 남녀가 갈리는 조각은 빠진다."""
+    data, out = jogak_table(), {}
+    if data is None: return {}
+    rows = jogak_new(pillars, unse, gender)
+    ids = {p["id"] for p, _ in rows}
+    for t in data["주제"]:
+        if t.get("묶음") != group: continue
+        by = {}
+        for p, hits in rows:
+            if p["주제"] != t["id"]: continue
+            src = "·".join(dict.fromkeys(_jg_source(b) for b in p["근거"])) + (f"; {p['등급']}" if p["등급"] in ("가설", "후보") else "")
+            more = "; 따로 볼 것: " + " / ".join(p["미정"]) if p.get("미정") else ""
+            by.setdefault(p["유파"], []).append(f"{p['결과']} [{p['방향']}] ({src}{more})")
+        if not by: continue
+        out[t["제목"]] = by
+        notes = [f"[{c['종류']}] {c['말']}" for c in data["대조"] if c["주제"] == t["id"] and set(c["조각"]) <= ids]
+        if notes: by["견줌"] = notes
+    if out and not gender and group == "육친": out["안내"] = "성별을 주지 않아 아내·남편·자식 별이 남녀로 갈리는 조각은 빠졌다 — --gender M 또는 F"
+    return out
 
 def yupa_full(pillars, unse=None, gender=None):
     """「유파 조각」(--yupa): 성립한 조각 전부를 유파별로, 원문 근거와 따로 볼 조건, 같은 책에서 맞서는 말, 읽으며 고친 글자까지."""
@@ -1686,7 +1722,7 @@ def injong_report(day_gan, zhi, pillars=None, context=None, label="운"):
                         "4분면에서 '무효'로 떨어진 십성은 서술에서 제외한다. (32_injong.md §6)")
     return out
 
-def relate_to_unse(pillars, unse_gz, label="운"):
+def relate_to_unse(pillars, unse_gz, label="운", gender=None):
     """운(대운·세운·월운·일운) 간지 하나를 원국에 대입한 관계·신살 전개."""
     labels = ["년","월","일","시"]
     gans = [p[0] for p in pillars]
@@ -1716,7 +1752,10 @@ def relate_to_unse(pillars, unse_gz, label="운"):
     split, clauses = mulsang_split(pillars, unse_gz), johu_clauses(pillars, unse_gz)
     if split: out["물상 갈림"] = split
     if clauses: out["운이 채운 조후 조건문"] = clauses
-    out["유파 대조"] = yupa_contrast(pillars, unse_gz)
+    out["유파 대조"] = yupa_contrast(pillars, unse_gz, gender)
+    for g, name in JOGAK_GROUPS.items():
+        rows = jogak_group(g, pillars, unse_gz, gender)
+        if rows: out[name] = rows
     out["영역"] = " / ".join(["년지=총운", "월지=직장·소속", "일지=배우자·친밀", "시지=자식·후배·결과물"][:len(pillars)])
     gm = gongmang(pillars[2])
     if uz in gm: out["공망"] = f"{uz}는 일주 기준 공망지 — 학파 이견 병기 필요"
@@ -2383,7 +2422,7 @@ def _birth_block(a):
 def build_parser():
     ap = argparse.ArgumentParser(description="사주팔자 결정론적 계산 (saju-expert)")
     ap.add_argument("--birth", help='출생 "YYYY-MM-DD HH:MM" — 그 지역 벽시계 시각 (서머타임 기간이면 서머타임 시각 그대로). 시각을 모르면 "YYYY-MM-DD"만 — 시주 없이 3기둥')
-    ap.add_argument("--gender", choices=["M","F"], help="M 남명 / F 여명")
+    ap.add_argument("--gender", choices=["M","F"], help="M 남명 / F 여명. --birth에는 꼭 필요하다(대운 방향). --pillars와 함께 주면 육친 조각을 남녀로 가른다")
     ap.add_argument("--lunar", action="store_true", help="--birth 날짜를 음력으로 해석 (한국천문연구원 기준)")
     ap.add_argument("--leap", action="store_true", help="음력 윤달 (--lunar와 함께)")
     ap.add_argument("--place", help=f"출생지 → 경도·시간대 (기본 {DEFAULT_PLACE}). 예: 부산, 광주, 제주")
@@ -2483,8 +2522,10 @@ def main(argv=None):
         sys.exit("--pillars와 --birth는 함께 쓸 수 없다 — 사주를 직접 주거나 생년월일시를 주거나 하나만")
     if a.year_fortune is not None and natal + birth_only + jang:
         sys.exit(f"--year-fortune은 세운·월운 표만 낸다 — 원국·출생·장간 옵션({'·'.join(natal + birth_only + jang)})과 함께 쓸 수 없다")
-    if a.pillars and birth_only:
-        sys.exit(f"--pillars는 주어진 사주만 분석한다(대운 없음) — {'·'.join(birth_only)}는 --birth와 함께 쓴다")
+    if a.pillars and set(birth_only) - {"--gender"}:            # 성별은 육친 조각에 쓴다
+        sys.exit(f"--pillars는 주어진 사주만 분석한다(대운 없음) — {'·'.join(o for o in birth_only if o != '--gender')}는 --birth와 함께 쓴다")
+    if a.pillars and a.gender and (a.combo_year is not None or a.day is not None):
+        sys.exit("--pillars의 --gender는 원국 분석의 육친 조각에만 쓴다 — --combo-year·--day와 함께 쓸 수 없다")
     if a.pillars and place_opts and a.injong_year is None and a.combo_year is None and a.day is None:
         sys.exit(f"--pillars에서 {'·'.join(place_opts)}는 --injong-year·--combo-year(월운 절입 시각)·--day와 함께만 쓴다")
     if a.combo_daewoon and a.combo_year is None and a.day is None:
@@ -2537,12 +2578,12 @@ def main(argv=None):
             warn.append("⚠️ 대운을 주지 않아 대운과의 관계가 빠졌다 — --combo-daewoon으로 줄 것")
         if warn: res["경고"] = warn
         _emit(res, a); return
-    res = analyze_pillars(ps)
+    res = analyze_pillars(ps, a.gender)
     res.update(extra)
-    if a.yupa: res["유파 조각"] = yupa_full(ps)
+    if a.yupa: res["유파 조각"] = yupa_full(ps, None, a.gender)
     if a.relate:
-        res["운 대입"] = relate_to_unse(ps, a.relate)
-        if a.yupa: res["운 대입"]["유파 조각"] = yupa_full(ps, a.relate)
+        res["운 대입"] = relate_to_unse(ps, a.relate, gender=a.gender)
+        if a.yupa: res["운 대입"]["유파 조각"] = yupa_full(ps, a.relate, a.gender)
     if a.combo is not None:
         try:
             res["조합 판정"] = combo_report(ps, a.combo)
