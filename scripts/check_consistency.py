@@ -1115,9 +1115,11 @@ def check_sangsin():
 JOGAK_SOURCES = {                      # 인용을 맞대는 원문 사본과 해시. 사본을 다시 받았으면 고치고 errata에 적는다
     "japyeong.json": (ZPZQ, ZPZQ_SHA256),
     "seorak.json": ("tests/fixtures/seorak_pyeongju.txt", "275f917c913329988924a889da31d0f2e03afd0a6fba2ed95ed40bbfa0d93f2b"),
-    "jeokcheon.json": ("tests/fixtures/jeokcheon_jiji.txt", "212df93cc7a3b91adbae3b1ade35975508a7c1f6cff4b63bef715922960edae8"),
-    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "9199cad4fde30fe09fbd9ae44f3576241f255ac94e1d86a61f84db7383d1ba4c"),
+    "jeokcheon.json": ("tests/fixtures/jeokcheon.txt", "be800aa5053ac955f47732be4bac495e6496e533060764c56938ced9c6f239af"),
+    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "6d34c7ff7f4016e03374a54f29b88c30eefa3669e2c9db8bdfe60b68f333cc0f"),
+    "yeonhae.json": ("tests/fixtures/yeonhae_japyeong.txt", "c98186f04e912dc3e30515de192de9de29c297adf6c6981d8aa8d3a544f58f69"),
 }
+JOGAK_SOURCES["johu.json"] = (SRC, SRC_SHA256)
 JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", S.JOGAK_ILJU)})
 JOGAK_LAYERS, JOGAK_DIRS = {"구조", "판정", "풀이"}, {"길", "흉", "양면", "중립"}
 JOGAK_KINDS = {"일치", "조건이 다름", "층이 다름", "반박"}
@@ -1126,7 +1128,7 @@ JOGAK_TABLE_DOC = "references/41_yupa_table.md"
 
 def _jogak_sections(path):
     """원문 사본 → {절 제목: 문장부호를 뺀 글}. 자평진전 사본은 장 순서가 곧 번호다."""
-    parts = re.split(r"^## (.*)\n", read(path), flags=re.M)[1:]
+    parts = re.split(r"^=+ *(.*?) *=+\n" if path == SRC else r"^## (.*)\n", read(path), flags=re.M)[1:]
     names = [str(i + 1) for i in range(len(parts) // 2)] if path == ZPZQ else [re.sub(r"장$", "", t.strip()) for t in parts[::2]]
     return dict(zip(names, (_PUNCT.sub("", b) for b in parts[1::2])))
 
@@ -1136,6 +1138,31 @@ def _jogak_conditions(conds):
         yield c
         for k in ("모두", "어느하나", "겹자리"):
             yield from _jogak_conditions(c.get(k, []))
+
+
+WOLLI_BOOKS = {"삼명통회": "samyeong.json", "연해자평": "yeonhae.json", "적천수": "jeokcheon.json", "궁통보감": "johu.json", "자평진전": "japyeong.json"}
+WOLLI_KINDS = {"근본", "생극", "왕쇠", "조절", "관계", "쓰임"}
+
+
+def check_wolli(quote, data, topics):
+    """상위 원리: 전제가 앞에 있고 돌지 않으며, 인용이 원문 사본에 있고, 조각과 주제가 가리키는 원리가 있다."""
+    seen, users = set(), [(f"jogak/{n} {p['id']}", p.get("원리", [])) for n, d in data.items() for p in d["조각"]]
+    users += [(f"topics.json {t['id']}", t.get("원리", [])) for t in topics["주제"]]
+    stems = []
+    for w in json.loads(read(f"references/jogak/{S.WOLLI_FILE}"))["원리"]:
+        where = f"wolli.json {w['id']}"
+        if w["id"] in seen: problems.append(f"{where}: id가 겹친다")
+        if set(w["전제"]) - seen: problems.append(f"{where}: 앞에 없는 전제 {sorted(set(w['전제']) - seen)}")     # 앞에 있는 것만 전제로 삼으므로 돌 수 없다
+        if not w["전제"] and w["id"] != "음양": problems.append(f"{where}: 전제가 비어 있다")
+        if w["갈래"] not in WOLLI_KINDS or w["이음"] not in ("원문", "추론") or not (w["말"] and w["까닭"] and w["근거"]):
+            problems.append(f"{where}: 갈래·이음·말·까닭·근거를 확인할 것")
+        for b in w["근거"]:
+            quote(where, WOLLI_BOOKS[b["책"]], b["장"] if "장" in b else f"{b['권']}권 {b['줄']}줄", b["글"])
+        if "취용" in w: stems.append(w["일간"])
+        seen.add(w["id"])
+    if stems != S.GAN and "".join(stems) != "".join(S.GAN): problems.append(f"wolli.json: 천간의 쓰임이 열이 아니다 {stems}")
+    for where, ws in users:
+        if set(ws) - seen: problems.append(f"{where}: 없는 원리 {sorted(set(ws) - seen)}")
 
 
 def check_jogak():
@@ -1231,6 +1258,7 @@ def check_jogak():
     items = {int(n) for n in re.findall(r"^## 이견 항목 (\d+):", read("references/23_hakpa_igyeon.md"), re.M)}
     for t in topics["주제"]:
         if t.get("이견") and t["이견"] not in items: problems.append(f"topics.json {t['id']}: 23번에 이견 항목 {t['이견']}이 없다")
+    check_wolli(quote, data, topics)
     from build_yupa_table import yupa_table
     if read(JOGAK_TABLE_DOC) != yupa_table():
         problems.append(f"{JOGAK_TABLE_DOC}가 조각과 다르다 — python3 scripts/build_yupa_table.py로 다시 만든다")

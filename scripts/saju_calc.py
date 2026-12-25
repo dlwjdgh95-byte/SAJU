@@ -651,6 +651,7 @@ def johu_lookup(day, mz):
             e = json.load(f)["table"][day][mz]
         out["취용 순서"] = " → ".join(f"{g}({sipsin(day, g)})" for g in e["order"])
         out["원문"] = e["quote"]
+        out["취용의 까닭"] = johu_reason(day, mz, e["order"])
     except OSError:
         out["취용 순서"] = f"references/johu_wonmun.json 없음 — {name}의 그 달 절에서 읽는다"
     doc = os.path.join(REF_DIR, name)
@@ -663,6 +664,29 @@ def johu_lookup(day, mz):
         out["읽을 곳"] = [f"{name}의 {mz}月生 절", f"{name}의 조후 요약 매트릭스"]
     out["⚠️"] = "조후 파일은 이 두 범위만 읽는다. 격국 결과와의 겸용·불일치 판단은 SKILL.md Step 5"
     return out
+
+def johu_reason(day, mz, order):
+    """취용 글자마다 어느 원리로 풀리는지. 궁통보감이 고른 글자에 뒤에서 까닭을 붙이는 것이지, 원리로 글자를 고르는 것이 아니다(42번 §4)."""
+    e, w, st, out = OHENG[day], OHENG_Z[mz], wolryeong_state(OHENG[day], mz), {}
+    name, use = next(((x["id"], x["취용"]) for x in wolli_table().values() if x.get("일간") == day), ("", {}))
+    for i, g in enumerate(order):
+        x, why = OHENG[g], []
+        if x == "火" and mz in "亥子丑寅": why.append("한난: 추위를 푼다")
+        if x == "水" and mz in "巳午未": why.append("한난: 더위를 식힌다")
+        if x == "水" and mz == "戌": why.append("조습: 마른 흙을 적신다")
+        if g in use: why.append(f"{name}: {use[g]}")
+        if st in "왕상" and x != e and (KE[x] == e or SHENG[e] == x): why.append(f"억부: {st}한 일간을 {'누른다' if KE[x] == e else '설한다'}")
+        if st in "휴수사" and (SHENG[x] == e or x == e): why.append("억부: 약한 일간을 돕는다")
+        if KE[x] == w and w != e: why.append(f"제화: 월령의 {w}을 다스린다")
+        feeds = [o for o in order[:i] if SHENG[x] == OHENG[o]]
+        if not why and feeds: why.append(f"상생: 먼저 쓰는 {'·'.join(feeds)}의 근원을 댄다")
+        out[f"{g}({sipsin(day, g)})"] = why or ["원리만으로는 풀리지 않는다. 궁통보감이 그 달에 따로 세운 쓰임이다"]
+    return out
+
+def johu_clauses(pillars, unse=None):
+    """궁통보감의 조건문 가운데 이 명조에서 성립한 것."""
+    return [f"{p['결과']} [{p['방향']}] 「{' / '.join(b['글'] for b in p['근거'])}」" + (f" (따로 볼 것: {' / '.join(p['미정'])})" if p.get("미정") else "")
+            for p, _ in jogak_match(pillars, unse) if p["유파"] == "궁통보감" and p["주제"] == "조후"]
 
 MULSANG_DOC = "38_mulsang.md"
 
@@ -970,6 +994,8 @@ def analyze_pillars(pillars):
     res["격 후보"] = gyeok_candidates(pillars)
     res["상신 고리"] = sangsin_report(pillars, res["격 후보"]["후보"])
     res["조후"] = johu_lookup(day, mz)
+    clauses = johu_clauses(pillars)
+    if clauses: res["조후"]["성립한 조건문"] = clauses
     res["천간 관계"] = stem_relations(list(zip(gl, gans))) or {"—": ["없음"]}
     res["물상 쌍"] = mulsang_pairs(list(zip(gl, gans)))
     res["지지 3자 조합"] = combo_relations(list(zip(zl, zhis)))
@@ -1082,7 +1108,8 @@ def analyze_shinsal(pillars):
 # ── 유파별 규칙 조각과 대조 (references/40_yupa_jogak.md, references/jogak/) ──
 JOGAK_DIR = "jogak"
 JOGAK_TOPICS = "topics.json"
-JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json", "samyeong_sinsal.json", "sunwoon.json", "maengpa.json")
+JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json", "samyeong_sinsal.json", "sunwoon.json", "maengpa.json", "johu.json")
+WOLLI_FILE = "wolli.json"              # 조각이 따라 나오는 상위 원리 (42번 문서)
 JOGAK_ILJU = "samyeong_ilju.json"      # 삼명통회의 일주·시주별 구절 — 유파 대조와 따로 「삼명통회 일주·시」로 낸다
 JOGAK_COLS = ("년", "월", "일", "시", "운")
 _JOGAK = {}
@@ -1106,10 +1133,34 @@ def jogak_table():
             "조각": [dict(p, 유파=d["_유파"], 등급=p.get("등급", d["_등급"])) for d in files.values() if d for p in d["조각"]]}
     return _JOGAK[base]
 
-def _jg_ctx(pillars, unse=None):
+def wolli_table():
+    """references/jogak/wolli.json → {id: 원리}. 없으면 빈 dict."""
+    path = os.path.join(REF_DIR, JOGAK_DIR, WOLLI_FILE)
+    if path not in _JOGAK:
+        try:
+            with open(path, encoding="utf-8") as f:
+                _JOGAK[path] = {w["id"]: w for w in json.load(f)["원리"]}
+        except (OSError, ValueError):
+            _JOGAK[path] = {}
+    return _JOGAK[path]
+
+def wolli_path(name):
+    """원리 하나를 근본까지 거슬러 올라간 길. 전제가 여럿이면 첫째 전제를 따라간다. 추론으로 이은 자리에는 (추론)을 붙인다."""
+    table, out = wolli_table(), []
+    while name in table and name not in out:
+        out.append(name)
+        name = next(iter(table[name]["전제"]), None)
+    return " ← ".join(n + ("(추론)" if table[n]["이음"] == "추론" else "") for n in out)
+
+def wolryeong_state(oh, mz):
+    """월지의 오행을 기준으로 한 왕상휴수사(삼명통회 2권). 진술축미월은 土가 왕하다."""
+    m = OHENG_Z[mz]
+    return ("왕" if oh == m else "상" if SHENG[m] == oh else "휴" if SHENG[oh] == m else "수" if KE[oh] == m else "사")
+
+def _jg_ctx(pillars, unse=None, gender=None):
     """조건을 견줄 자리표. cols: [(기둥 이름, 간, 지)] — 운이 있으면 마지막에 「운」 기둥을 더한다."""
     cols = [(JOGAK_COLS[i], p[0], p[1]) for i, p in enumerate(pillars)] + ([("운", unse[0], unse[1])] if unse else [])
-    return {"cols": cols, "day": pillars[2][0], "pillars": pillars, "unse": unse,
+    return {"cols": cols, "day": pillars[2][0], "pillars": pillars, "unse": unse, "성별": gender,
             "격": gyeok_gun(gyeok_candidates(pillars)["후보"][0]["격"])}
 
 def _jg_name(col, char, gan):
@@ -1208,6 +1259,23 @@ def _jg_test(ctx, c):
         if where == "월령": cells = _jg_cells(ctx, ["월"], "지")
         hits = [_jg_name(cols[i][0], x, gan) + f"({t})" for i, gan, x, t in cells if t in c["십성"]]
         return hits if len(hits) >= c.get("최소", 1) else []
+    if "장간" in c:                                                       # 지장간에 숨어 있음(원문의 「藏」). 투출했는지는 묻지 않는다. 「밖」에 든 지지는 세지 않는다
+        hits = [_jg_name(k, z, False) + f" 속 {g}" for k, _, z in cols
+                if ("자리" not in c or k in c["자리"]) and z not in c.get("밖", []) for g in JANGGAN[z] if g in c["장간"]]
+        return hits if len(hits) >= c.get("최소", 1) else []
+    if "오행" in c:                                                       # 일간을 뺀 글자를 센다. 지지는 본기의 오행으로 센다
+        hits = [_jg_name(cols[i][0], x, gan) for i, gan, x, t in _jg_cells(ctx, c.get("자리"), c.get("층"))
+                if t != "일간" and (OHENG[x] if gan else OHENG_Z[x]) in c["오행"]]
+        return hits if len(hits) >= c.get("최소", 1) else []
+    if "국" in c:                                                         # 다 찬 삼합이나 방합. 「종류」를 주면 그 가운데 하나만 본다
+        guk = {k: v for name, table in (("삼합", SAMHAP), ("방합", BANGHAP_OH)) if c.get("종류", name) == name for k, v in table.items()}
+        return ["—".join(_jg_name(k, z, False) for k, _, z in cols if z in g) + f" {oh}국"
+                for g, oh in guk.items() if oh in c["국"] and all(z in [x for _, _, x in cols] for z in g)]
+    if "월령상태" in c:                                                    # 월령에서 본 일간의 왕상휴수사
+        state = wolryeong_state(OHENG[day], ctx["pillars"][1][1])
+        return [f"월지 {ctx['pillars'][1][1]}({OHENG[day]}{state})"] if state in c["월령상태"] else []
+    if "성별" in c:                                                       # 성별을 모르면 성립하지 않는다
+        return [{"M": "남명", "F": "여명"}[ctx["성별"]]] if ctx["성별"] == c["성별"] else []
     if "순서" in c:
         pos = lambda ts: [i for i, _, _, t in _jg_cells(ctx, JOGAK_COLS[:4], "간") if t in ts]
         a, b = pos(c["순서"]["먼저"]), pos(c["순서"]["나중"])
@@ -1289,13 +1357,13 @@ def _jg_test(ctx, c):
 
 JOGAK_DUP = "원국에 이미 섬 — 운은 겹침"
 
-def jogak_match(pillars, unse=None):
+def jogak_match(pillars, unse=None, gender=None):
     """원국(과 운)에서 성립한 조각 → [(조각, 걸린 자리)]. 운을 주면 운이 관여한 것만 내고,
     원국에 이미 선 조각에 운이 같은 글자(천간·지지 본기의 십성이 같은 글자)를 되풀이한 것은 걸린 자리 끝에 JOGAK_DUP을 붙인다."""
     data = jogak_table()
     if data is None: return []
-    ctx, out = _jg_ctx(pillars, unse), []
-    natal = {p["id"]: h for p, h in jogak_match(pillars)} if unse else {}
+    ctx, out = _jg_ctx(pillars, unse, gender), []
+    natal = {p["id"]: h for p, h in jogak_match(pillars, None, gender)} if unse else {}
     chars = lambda hs, who: {next((t for t in re.findall(r"\(([^)]*)\)", h) if t in SIPSEONG_ORDER), x)
                              for h in hs for x in re.findall(rf"[{who}][간지주] (\w+)", h)}
     for p in data["조각"]:
@@ -1318,12 +1386,12 @@ def _jg_source(b):
     if "권" in b: return f"{b['권']}권"
     return b["곳"] if "곳" in b else f"{b['장']}장" if isinstance(b["장"], int) else b["장"]
 
-def yupa_contrast(pillars, unse=None):
+def yupa_contrast(pillars, unse=None, gender=None):
     """「유파 대조」: 두 유파 이상이 같은 자리를 두고 말하는 주제. 유파마다 요지와 출처, 유파끼리 갈리는 종류."""
     data = jogak_table()
     if data is None:
         return {"안내": f"references/{JOGAK_DIR}/{JOGAK_TOPICS} 없음(또는 읽을 수 없음) — 23번 이견 문서로 직접 견준다"}
-    rows = jogak_match(pillars, unse)
+    rows = jogak_match(pillars, unse, gender)
     ids = {p["id"] for p, _ in rows}
     out = {}
     for t in data["주제"]:
@@ -1339,19 +1407,23 @@ def yupa_contrast(pillars, unse=None):
             by.setdefault(p["유파"], []).append(f"{p['결과']} ({src}{more})")
         out[t["제목"]] = {"걸린 자리": list(dict.fromkeys(h for _, hs in mine for h in hs if h != JOGAK_DUP)), "유파": by,
                         "견줌": [f"[{c['종류']}] {c['말']}" for c in notes]}
+        if t.get("원리") and wolli_table(): out[t["제목"]]["원리"] = [wolli_path(w) for w in t["원리"]]
         if "이견" in t: out[t["제목"]]["더 볼 곳"] = f"23번 이견 항목 {t['이견']}"
     if data["없는파일"]: out["안내"] = "읽지 못한 조각 파일: " + "·".join(data["없는파일"])
     return out or {"—": "유파끼리 견줄 자리가 없다"}
 
-def yupa_full(pillars, unse=None):
+def yupa_full(pillars, unse=None, gender=None):
     """「유파 조각」(--yupa): 성립한 조각 전부를 유파별로, 원문 근거와 따로 볼 조건, 같은 책에서 맞서는 말, 읽으며 고친 글자까지."""
     data, out = jogak_table(), {}
-    if data is None: return yupa_contrast(pillars, unse)
+    if data is None: return yupa_contrast(pillars, unse, gender)
     title = {t["id"]: t["제목"] for t in data["주제"]}
-    for p, hits in jogak_match(pillars, unse):
+    roots = {t["id"]: t.get("원리", []) for t in data["주제"]}
+    for p, hits in jogak_match(pillars, unse, gender):
         row = {"조각": p["id"], "주제": title.get(p["주제"], p["주제"]), "층": p["층"], "걸린 자리": hits, "결과": p["결과"], "방향": p["방향"],
                "근거": [f"「{b['글']}」({_jg_source(b)})" if "글" in b else _jg_source(b) + (" " + " ".join(b["출처"]) if b.get("출처") else "")
                       for b in p["근거"]]}
+        chain = [wolli_path(w) for w in p.get("원리") or roots.get(p["주제"], [])]
+        if any(chain): row["원리"] = chain
         if "미정" in p: row["따로 볼 것"] = p["미정"]
         if "반대" in p: row["같은 책의 다른 말"] = [f"{b['까닭']} 「{b['글']}」({_jg_source(b)})" for b in p["반대"]]
         if "교정" in p: row["교정"] = p["교정"]
