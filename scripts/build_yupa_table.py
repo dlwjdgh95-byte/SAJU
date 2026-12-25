@@ -25,7 +25,7 @@ def _say(p):
     """조각 하나의 요지·따로 볼 것·출처."""
     src = "·".join(dict.fromkeys(S._jg_source(b) for b in p["근거"]))
     more = f" [따로 볼 것: {' / '.join(p['미정'])}]" if p.get("미정") else ""
-    grade = " (후보)" if p["등급"] == "후보" and not p["유파"].startswith("맹파") else ""
+    grade = f" ({p['등급']})" if p["등급"] in ("후보", "가설") and not p["유파"].startswith("맹파") else ""
     return _cell(f"{p['결과']}{grade} — {src}{more}")
 
 
@@ -33,7 +33,7 @@ def yupa_table():
     data = S.jogak_table()
     out = ["# 유파별 규칙 대조표 — 자동 생성", "",
            "> `python3 scripts/build_yupa_table.py`가 `references/jogak/`의 조각에서 만든다. 손으로 고치지 않는다.",
-           "> 읽는 법은 `references/40_yupa_jogak.md`. 맹파는 2차 정리 글을 근거로 한 후보이고, 선운은 서술 층위다.", "",
+           "> 읽는 법은 `references/40_yupa_jogak.md`. 맹파는 2차 정리 글을 근거로 한 후보이고, 선운은 서술 층위다. 「가설」은 선운 자료에서 영상 한두 편에만 나온 말이다.", "",
            "## 1. 주제별 대조", ""]
     ids = {t["id"] for t in data["주제"]}
     for t in data["주제"]:

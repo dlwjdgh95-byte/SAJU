@@ -1244,7 +1244,11 @@ def _jg_test(ctx, c):
         zs, out = [z for _, _, z in cols], []
         for guk in SAMHAP:
             have = [z for z in guk if z in zs]
-            if len(have) == 2 and ("왕지" if guk[1] in have else "왕지 없음") in c["반합"]: out.append("".join(have) + " 반합")
+            if len(have) != 2 or ("왕지" if guk[1] in have else "왕지 없음") not in c["반합"]: continue
+            seats = [(k, z) for k, _, z in cols if z in have]
+            natal = [(k, z) for k, z in seats if k != "운"]
+            if {z for _, z in natal} == set(have): seats = natal             # 원국에서 이미 선 반합 — 운이 같은 글자를 더해도 새로 서지 않는다
+            out.append("—".join(_jg_name(k, z, False) for k, z in seats) + " 반합")
         return out
     if "간합" in c:
         q, out = c["간합"], []
@@ -1283,11 +1287,15 @@ def _jg_test(ctx, c):
     got = {k: {"간": g, "지": z, "주": g + z} for k, g, z in cols}.get(m[0])
     return [f"{m} {got[m[1]]}"] if got and got[m[1]] in c[m] else []
 
+JOGAK_DUP = "원국에 이미 섬 — 운은 겹침"
+
 def jogak_match(pillars, unse=None):
-    """원국(과 운)에서 성립한 조각 → [(조각, 걸린 자리)]. 운을 주면 운이 관여한 것만 낸다."""
+    """원국(과 운)에서 성립한 조각 → [(조각, 걸린 자리)]. 운을 주면 운이 관여한 것만 내고,
+    운이 새 관계를 만들지 않고 이미 선 조건에 글자만 더한 것은 걸린 자리 끝에 JOGAK_DUP을 붙인다."""
     data = jogak_table()
     if data is None: return []
     ctx, out = _jg_ctx(pillars, unse), []
+    natal = {p["id"] for p, _ in jogak_match(pillars)} if unse else set()
     for p in data["조각"]:
         if p.get("참고"): continue                                        # 조건을 계산하지 못하는 조각은 41번 표에만 싣는다
         hits = [_jg_test(ctx, c) for c in p["조건"]]
@@ -1296,6 +1304,7 @@ def jogak_match(pillars, unse=None):
             if not any("운" in h for hs in hits for h in hs): continue
             hits = [[h for h in hs if "운" in h] or hs for hs in hits]      # 같은 조건을 채우는 원국 글자는 덜어 운이 한 일만 남긴다
         flat = list(dict.fromkeys(h for hs in hits for h in hs))
+        if p["id"] in natal and not any("운" in h and ("—" in h or "→" in h) for h in flat): flat.append(JOGAK_DUP)
         out.append((p, flat))
     return out
 
@@ -1318,18 +1327,20 @@ def yupa_contrast(pillars, unse=None):
         notes = [c for c in data["대조"] if c["주제"] == t["id"] and set(c["조각"]) <= ids]
         if all(c.get("상시") for c in notes): continue                   # 거의 모든 명조에 서는 일반론뿐이면 싣지 않는다(41번 표에 있다)
         by = {}
-        for p, _ in mine:
+        for p, hits in mine:
             src = "·".join(dict.fromkeys(_jg_source(b) for b in p["근거"]))
+            if p["등급"] in ("가설", "후보"): src += f"; {p['등급']}"
+            if JOGAK_DUP in hits: src += f"; {JOGAK_DUP}"
             more = "; 따로 볼 것: " + " / ".join(p["미정"]) if p.get("미정") else ""
             by.setdefault(p["유파"], []).append(f"{p['결과']} ({src}{more})")
-        out[t["제목"]] = {"걸린 자리": list(dict.fromkeys(h for _, hs in mine for h in hs)), "유파": by,
+        out[t["제목"]] = {"걸린 자리": list(dict.fromkeys(h for _, hs in mine for h in hs if h != JOGAK_DUP)), "유파": by,
                         "견줌": [f"[{c['종류']}] {c['말']}" for c in notes]}
         if "이견" in t: out[t["제목"]]["더 볼 곳"] = f"23번 이견 항목 {t['이견']}"
     if data["없는파일"]: out["안내"] = "읽지 못한 조각 파일: " + "·".join(data["없는파일"])
     return out or {"—": "유파끼리 견줄 자리가 없다"}
 
 def yupa_full(pillars, unse=None):
-    """「유파 조각」(--yupa): 성립한 조각 전부를 유파별로, 원문 근거와 따로 볼 조건까지."""
+    """「유파 조각」(--yupa): 성립한 조각 전부를 유파별로, 원문 근거와 따로 볼 조건, 같은 책에서 맞서는 말, 읽으며 고친 글자까지."""
     data, out = jogak_table(), {}
     if data is None: return yupa_contrast(pillars, unse)
     title = {t["id"]: t["제목"] for t in data["주제"]}
@@ -1338,11 +1349,13 @@ def yupa_full(pillars, unse=None):
                "근거": [f"「{b['글']}」({_jg_source(b)})" if "글" in b else _jg_source(b) + (" " + " ".join(b["출처"]) if b.get("출처") else "")
                       for b in p["근거"]]}
         if "미정" in p: row["따로 볼 것"] = p["미정"]
+        if "반대" in p: row["같은 책의 다른 말"] = [f"{b['까닭']} 「{b['글']}」({_jg_source(b)})" for b in p["반대"]]
+        if "교정" in p: row["교정"] = p["교정"]
         out.setdefault(f"{p['유파']} [{p['등급']}]", []).append(row)
     return out or {"—": "성립한 조각이 없다"}
 
 def samyeong_ilju(pillars):
-    """「삼명통회 일주·시」: 일주 시결, 일주×시주, 일간×시주의 길·흉 갈래. 갈래는 한쪽만 고르지 않고 가르는 조건과 함께 낸다."""
+    """「삼명통회 일주·시」: 일주 시결, 일주×시주, 일간×시주의 길·흉 갈래. 가르는 조건을 계산하지 못하므로 두 갈래를 조건과 함께 낸다. 확인해서 고르는 일은 풀이의 몫이다(40번 §3)."""
     data = jogak_table()
     if data is None or not data["일주"]:
         return {"안내": f"references/{JOGAK_DIR}/{JOGAK_ILJU} 없음(또는 읽을 수 없음)"}
@@ -1352,6 +1365,7 @@ def samyeong_ilju(pillars):
         key = p["주제"] if p["id"].startswith("시단-") or len(p["조건"]) == 1 else f"{p['주제']} × {pillars[3]}시"
         row = {"작용": p["작용"], "결과": p["결과"], "방향": p["방향"]}
         if "미정" in p: row["가르는 것"] = p["미정"]
+        if "교정" in p: row["교정"] = p["교정"]
         if "×" in key: row["원문"] = p["근거"][-1]["글"]                     # 달마다 갈리는 말이라 구절을 그대로 싣는다
         row["근거"] = _jg_source(p["근거"][-1]) + ("" if p["대조"] == "PDF" else " (목판본 스캔 대조 전)")
         out.setdefault(key, []).append(row)

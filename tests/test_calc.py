@@ -1082,6 +1082,41 @@ def test_yupa_gongmang_by_year():
     assert all(not h.startswith("일지") for h in S._jg_shinsal(ctx, "공망"))
 
 
+def test_yupa_marks_what_natal_already_has():
+    """운이 이미 선 조건에 글자만 더하면 겹침으로 적고, 새 관계를 만들면 적지 않는다. 운이 채운 반합은 자리와 함께 나온다."""
+    assert "월지 亥—운지 卯 반합" in _hit("庚申 丁亥 辛巳 丙申", "癸卯")["자평-반합"]
+    assert "자평-반합" not in _hit(EX, "丁亥")                       # 亥卯는 원국에 이미 서 있다
+    new = _hit("壬子 癸丑 庚子 庚辰", "丁亥")                         # 상관 癸는 원국에, 정관 丁은 운에
+    assert S.JOGAK_DUP not in new["자평-상관견관-금수병투"]
+    again = _hit("丁亥 癸丑 庚辰 癸未", "癸亥")
+    assert again["자평-상관견관-금수병투"][-1] == S.JOGAK_DUP
+    assert all(S.JOGAK_DUP not in hs for hs in _hit("丁亥 癸丑 庚辰 癸未").values())
+
+
+def test_yupa_original_conditions():
+    """원문이 붙인 한정 — 금수상관의 병투, 제살의 재·인, 여름 목의 도식, 재관이 지지에 없는 허투."""
+    book = _hit("戊申 甲子 庚午 丁丑")                                # 41장의 승상 명조 — 藏癸露丁, 戊甲爲輔
+    assert "자평-상관견관-금수" in book and "자평-상관견관-금수병투" not in book
+    both = _hit("丁亥 癸丑 庚辰 癸未")
+    assert "자평-상관견관-금수병투" in both and not {"자평-상관견관-금수", "자평-상관견관"} & set(both)
+    byid = {p["id"]: p for p in S.jogak_table()["조각"]}
+    ctx = lambda s: S._jg_ctx(s.split())
+    no = lambda i, s: any(S._jg_test(ctx(s), c) for c in byid[i]["없어야"])
+    assert no("자평-제살", "丁卯 己酉 丁未 癸卯") is False and no("자평-제살", "甲子 己酉 丁未 癸卯")      # 정인 투출
+    assert no("자평-도식", "壬午 丙午 甲子 壬申") and not no("자평-도식", "壬午 丙子 甲子 壬申")
+    assert no("삼명-허투", "戊子 甲寅 甲午 己丑") and not no("삼명-허투", "戊子 甲寅 甲午 己亥")
+    rok = "신살-건록-역마동향"                                       # 고상녹마 — 甲子년이 丙寅을 보면 동향이라도 길하지 않다
+    assert rok not in _hit("甲子 丙寅 甲午 己巳") and rok in _hit("甲申 丙寅 甲午 己巳")
+
+
+def test_yupa_full_shows_counter_and_grade():
+    out = S.yupa_full("甲申 丙寅 甲午 己巳".split())
+    rows = {r["조각"]: r for rs in out.values() for r in rs}
+    assert "같은 책의 다른 말" in rows["신살-건록-역마동향"] and "교정" in rows["신살-건록-역마동향"]
+    sun = {p["id"]: p["등급"] for p in S.jogak_table()["조각"] if p["유파"] == "선운"}
+    assert sun["선운-먼합"] == "가설" and sun["선운-합거"] == "서술" and "선운-양인-무토" not in sun
+
+
 def test_yupa_contrast_shape():
     out = S.yupa_contrast(EX.split())
     row = out["두 글자만 모인 삼합"]

@@ -1116,7 +1116,7 @@ JOGAK_SOURCES = {                      # 인용을 맞대는 원문 사본과 �
     "japyeong.json": (ZPZQ, ZPZQ_SHA256),
     "seorak.json": ("tests/fixtures/seorak_pyeongju.txt", "275f917c913329988924a889da31d0f2e03afd0a6fba2ed95ed40bbfa0d93f2b"),
     "jeokcheon.json": ("tests/fixtures/jeokcheon_jiji.txt", "212df93cc7a3b91adbae3b1ade35975508a7c1f6cff4b63bef715922960edae8"),
-    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "8cd09fb1ba631b77dc8471fee9457822228bfcaef4b85f9804cec87ec442feee"),
+    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "9199cad4fde30fe09fbd9ae44f3576241f255ac94e1d86a61f84db7383d1ba4c"),
 }
 JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", S.JOGAK_ILJU)})
 JOGAK_LAYERS, JOGAK_DIRS = {"구조", "판정", "풀이"}, {"길", "흉", "양면", "중립"}
@@ -1209,6 +1209,11 @@ def check_jogak():
                         problems.append(f"{where}: {b['카드']} #{b['번호']}에 그 출처가 없다")
                 elif "글" in b or not re.fullmatch(r"\d+장( \d+절)?", b.get("곳", "")):      # 저작권이 남은 글 — 문장을 옮기지 않는다
                     problems.append(f"{where}: 정리 글은 장·절만 적는다 ({b})")
+            if name == "sunwoon.json":                    # 조각의 등급은 근거 명제 가운데 가장 나은 등급을 따른다. 「약」은 조각으로 두지 않는다
+                rows = [re.search(rf"^\| {b['번호']} \|.*$", read(f"research/sunwoon/topics/{b['카드']}.md"), re.M) for b in p["근거"]]
+                marks = {c.strip() for r in rows if r for c in r.group(0).split("|")} & {"확정", "후보", "가설", "약"}
+                if "약" in marks or (p.get("등급") == "가설") != (marks == {"가설"}):
+                    problems.append(f"{where}: 등급 {p.get('등급', d['_등급'])}이 선운 자료의 등급 {sorted(marks)}과 맞지 않는다")
             for m in p.get("미정", []):
                 for q, sec, unit in re.findall(r"「([^」]+)」\((\d+)(장|권)\)", m):
                     if unit == "장": quote(where, name, sec, q)
