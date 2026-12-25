@@ -1120,6 +1120,7 @@ JOGAK_SOURCES = {                      # 인용을 맞대는 원문 사본과 �
     "yeonhae.json": ("tests/fixtures/yeonhae_japyeong.txt", "c98186f04e912dc3e30515de192de9de29c297adf6c6981d8aa8d3a544f58f69"),
 }
 JOGAK_SOURCES["johu.json"] = (SRC, SRC_SHA256)
+JOGAK_SOURCES["mulsang.json"] = ("references/38_mulsang.md", None)      # 38번이 정본이라 해시로 묶지 않고 인용과 등급만 맞춘다
 JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", S.JOGAK_ILJU)})
 JOGAK_LAYERS, JOGAK_DIRS = {"구조", "판정", "풀이"}, {"길", "흉", "양면", "중립"}
 JOGAK_KINDS = {"일치", "조건이 다름", "층이 다름", "반박"}
@@ -1128,7 +1129,7 @@ JOGAK_TABLE_DOC = "references/41_yupa_table.md"
 
 def _jogak_sections(path):
     """원문 사본 → {절 제목: 문장부호를 뺀 글}. 자평진전 사본은 장 순서가 곧 번호다."""
-    parts = re.split(r"^=+ *(.*?) *=+\n" if path == SRC else r"^## (.*)\n", read(path), flags=re.M)[1:]
+    parts = re.split(r"^=+ *(.*?) *=+\n" if path == SRC else r"^### (\S·\S)\n" if path.endswith("38_mulsang.md") else r"^## (.*)\n", read(path), flags=re.M)[1:]
     names = [str(i + 1) for i in range(len(parts) // 2)] if path == ZPZQ else [re.sub(r"장$", "", t.strip()) for t in parts[::2]]
     return dict(zip(names, (_PUNCT.sub("", b) for b in parts[1::2])))
 
@@ -1171,13 +1172,14 @@ def check_jogak():
     tids, where_of = [t["id"] for t in topics["주제"]], {}
     ctx = S._jg_ctx("己卯 乙亥 辛巳 戊戌".split(), "丁未")
     secs, seen = {}, {}
+    mulsang_items = dict(re.findall(r"^### (\S·\S)\n(.*?)(?=^#)", read("references/38_mulsang.md"), re.M | re.S))
     for name, (path, sha) in JOGAK_SOURCES.items():
         if path in seen:
             secs[name] = secs[seen[path]]
             continue
         seen[path] = name
         with open(os.path.join(ROOT, path), "rb") as f:
-            if hashlib.sha256(f.read()).hexdigest() != sha:
+            if sha and hashlib.sha256(f.read()).hexdigest() != sha:
                 problems.append(f"{path}가 고정 해시와 다르다 — 원문 사본을 다시 받았으면 JOGAK_SOURCES를 고치고 errata에 적는다")
         secs[name] = _jogak_sections(path)
 
@@ -1225,6 +1227,8 @@ def check_jogak():
                 if hour and S.GAN[((S.GAN.index(day) % 5) * 2 + S.ZHI.index(hour[1])) % 10] != hour[0]:
                     problems.append(f"{where}: {day}일에 없는 시주 {hour}")
                 if hour and not p.get("미정"): problems.append(f"{where}: 갈래를 가르는 조건(미정)이 없다")
+            if name == "mulsang.json" and f"- **등급**: {p.get('등급', d['_등급'])}" not in mulsang_items.get(p["근거"][0]["장"], ""):
+                problems.append(f"{where}: 38번 항목의 등급과 다르다")
             for b in p.get("반대", []):
                 quote(where, name, f"{b['권']}권 {b['줄']}줄", b["글"])
             for b in p["근거"]:

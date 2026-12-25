@@ -686,7 +686,7 @@ def johu_reason(day, mz, order):
 def johu_clauses(pillars, unse=None):
     """궁통보감의 조건문 가운데 이 명조에서 성립한 것."""
     return [f"{p['결과']} [{p['방향']}] 「{' / '.join(b['글'] for b in p['근거'])}」" + (f" (따로 볼 것: {' / '.join(p['미정'])})" if p.get("미정") else "")
-            for p, _ in jogak_match(pillars, unse) if p["유파"] == "궁통보감" and p["주제"] == "조후"]
+            for p, _ in jogak_new(pillars, unse) if p["유파"] == "궁통보감" and p["주제"] == "조후"]
 
 MULSANG_DOC = "38_mulsang.md"
 
@@ -730,6 +730,11 @@ def mulsang_pairs(items, day_label="일간"):
     pairs = [(items[i], items[j]) for i in range(len(items)) for j in range(i + 1, len(items))]
     pairs.sort(key=lambda p: 0 if day_label in (p[0][0], p[1][0]) else 1)
     return {f"{la}{a}—{lb}{b}": where(mulsang_key(a, b)) for (la, a), (lb, b) in pairs}
+
+def mulsang_split(pillars, unse=None):
+    """38번 §3 갈림 조건 가운데 이 명조에서 선 갈래. 서술용이며 판정 근거가 아니다."""
+    return [f"{p['근거'][0]['장']}: {p['결과']} [{p['방향']}]" + (f" ({p['등급']})" if p["등급"] != "원문" else "")
+            for p, _ in jogak_new(pillars, unse) if p["id"].startswith("물상-")]
 
 # ── 상신(相神)의 인과 고리 (references/39_sangsin.md, sangsin.json) ──
 SANGSIN_FILE = "sangsin.json"
@@ -998,6 +1003,8 @@ def analyze_pillars(pillars):
     if clauses: res["조후"]["성립한 조건문"] = clauses
     res["천간 관계"] = stem_relations(list(zip(gl, gans))) or {"—": ["없음"]}
     res["물상 쌍"] = mulsang_pairs(list(zip(gl, gans)))
+    split = mulsang_split(pillars)
+    if split: res["물상 갈림"] = split
     res["지지 3자 조합"] = combo_relations(list(zip(zl, zhis)))
     res["신살"] = analyze_shinsal(pillars)
     res["유파 대조"] = yupa_contrast(pillars)
@@ -1108,7 +1115,8 @@ def analyze_shinsal(pillars):
 # ── 유파별 규칙 조각과 대조 (references/40_yupa_jogak.md, references/jogak/) ──
 JOGAK_DIR = "jogak"
 JOGAK_TOPICS = "topics.json"
-JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json", "samyeong_sinsal.json", "sunwoon.json", "maengpa.json", "johu.json")
+JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json", "samyeong_sinsal.json", "sunwoon.json", "maengpa.json",
+               "johu.json", "mulsang.json")
 WOLLI_FILE = "wolli.json"              # 조각이 따라 나오는 상위 원리 (42번 문서)
 JOGAK_ILJU = "samyeong_ilju.json"      # 삼명통회의 일주·시주별 구절 — 유파 대조와 따로 「삼명통회 일주·시」로 낸다
 JOGAK_COLS = ("년", "월", "일", "시", "운")
@@ -1334,6 +1342,10 @@ def _jg_test(ctx, c):
         zs = [z for _, _, z in cols]
         return [_jg_name(k, g, True) + f"({sipsin(day, g)})" for k, g, _ in cols
                 if k != "일" and sipsin(day, g) in c["무근"] and not _jg_rooted(ctx, g, zs)]
+    if "글자뿌리" in c:                                                    # 드러난 그 천간들이 저마다 지장간에 같은 오행을 두었다
+        zs, on = [z for _, _, z in cols], [(k, g) for k, g, _ in cols if g in c["글자뿌리"]]
+        ok = on and set(c["글자뿌리"]) <= {g for _, g in on} and all(_jg_rooted(ctx, g, zs) for _, g in on)
+        return [_jg_name(k, g, True) + "(통근)" for k, g in on] if ok else []
     if "양인" in c: return [h for h in _jg_shinsal(ctx, "양인") if h[0] in c["양인"]]
     if "글자녹" in c: return [_jg_name(k, z, False) for k, _, z in cols if k in c["글자녹"] and z == ROK[day]]
     if "녹손상" in c:
@@ -1368,8 +1380,11 @@ def jogak_match(pillars, unse=None, gender=None):
                              for h in hs for x in re.findall(rf"[{who}][간지주] (\w+)", h)}
     for p in data["조각"]:
         if p.get("참고"): continue                                        # 조건을 계산하지 못하는 조각은 41번 표에만 싣는다
-        hits = [_jg_test(ctx, c) for c in p["조건"]]
-        if not all(hits) or any(_jg_test(ctx, c) for c in p.get("없어야", [])): continue
+        hits = []
+        for c in p["조건"]:                                                 # 하나라도 서지 않으면 거기서 멈춘다
+            hits.append(_jg_test(ctx, c))
+            if not hits[-1]: break
+        if not hits[-1] or any(_jg_test(ctx, c) for c in p.get("없어야", [])): continue
         if unse:
             if not any("운" in h for hs in hits for h in hs): continue
             hits = [[h for h in hs if "운" in h] or hs for hs in hits]      # 같은 조건을 채우는 원국 글자는 덜어 운이 한 일만 남긴다
@@ -1379,6 +1394,12 @@ def jogak_match(pillars, unse=None, gender=None):
                 and chars(new, "운") <= chars(natal[p["id"]], "년월일시")): flat.append(JOGAK_DUP)
         out.append((p, flat))
     return out
+
+def jogak_new(pillars, unse=None):
+    """성립한 조각. 운을 주면 원국에서 이미 선 것을 빼고 운이 새로 세운 것만 남긴다."""
+    if not unse: return jogak_match(pillars)
+    natal = {p["id"] for p, _ in jogak_match(pillars)}
+    return [(p, h) for p, h in jogak_match(pillars, unse) if p["id"] not in natal]
 
 def _jg_source(b):
     """근거 하나의 출처 표기."""
@@ -1692,6 +1713,9 @@ def relate_to_unse(pillars, unse_gz, label="운"):
     combos = combo_relations([(f"{labels[i]}지", zhis[i]) for i in range(len(pillars))] + [(label, unse_gz)])
     done = [c for c in combos["완성"] if isinstance(c, dict) and c["성립"] == "운에서 완성"]
     out["3자 조합 완성"] = done or ["없음"]
+    split, clauses = mulsang_split(pillars, unse_gz), johu_clauses(pillars, unse_gz)
+    if split: out["물상 갈림"] = split
+    if clauses: out["운이 채운 조후 조건문"] = clauses
     out["유파 대조"] = yupa_contrast(pillars, unse_gz)
     out["영역"] = " / ".join(["년지=총운", "월지=직장·소속", "일지=배우자·친밀", "시지=자식·후배·결과물"][:len(pillars)])
     gm = gongmang(pillars[2])
