@@ -1216,6 +1216,13 @@ def test_jogak_relation_with_letters_and_seat():               # errata #60 — 
     assert not S._jg_test(ctx("己卯 乙亥 辛亥 戊戌"), c)           # 글자는 있으나 충이 없다
 
 
+def test_jogak_guk_already_full():
+    """원국에서 이미 찬 삼합에 운이 같은 글자를 더해도 새 국으로 적지 않는다. 운이 채운 국은 자리와 함께 적는다."""
+    t = lambda ps, unse: S._jg_test(S._jg_ctx(ps.split(), unse), {"국": ["水"], "종류": "삼합"})
+    assert t("壬申 辛亥 甲子 戊辰", "甲子") == ["년지 申—일지 子—시지 辰 水국"]
+    assert t("壬申 辛亥 甲午 戊辰", "甲子") == ["년지 申—시지 辰—운지 子 水국"]
+
+
 def test_wolli_reaches_root():
     """모든 원리가 근본까지 이어지고, 조각이 가리키는 원리는 모두 있다. 추론은 표시된다."""
     table = S.wolli_table()
@@ -1229,10 +1236,15 @@ def test_johu_reason_and_clauses():
     why = S.johu_reason("辛", "亥", ["壬", "丙"])
     assert any("한난" in x for x in why["丙(정관)"]) and any("씻는다" in x for x in why["壬(상관)"])
     assert "풀리지 않는다" in S.johu_reason("辛", "亥", ["乙"])["乙(편재)"][0]
-    rows = S.johu_clauses(EX.split())
+    rows = S.johu_clauses("甲子 丙子 丁巳 己酉".split())
     assert rows and all("「" in r for r in rows)
-    other = S.johu_clauses("己卯 乙亥 庚辰 戊寅".split())           # 일간이 다르면 다른 조건문이다
-    assert not set(rows) & set(other)
+    assert not any("己多合甲" in r for r in rows)                   # 己 하나는 「己多」가 아니다
+    assert not S.johu_clauses(EX.split())                          # 「己多有戊」도 마찬가지다
+    assert not any("一派壬水" in r for r in S.johu_clauses("壬子 甲辰 乙卯 壬午".split()))     # 물 셋
+    assert any("一派壬水" in r for r in S.johu_clauses("壬子 甲辰 乙亥 壬子".split()) + S.johu_clauses("壬子 甲辰 乙亥 丙子".split()))
+    far = S.johu_clauses("甲子 乙亥 甲寅 丙寅".split())              # 「甲多制戊，庚金无根」 — 庚이 드러나 있어야 한다
+    assert not any("庚金无根" in r for r in far)
+    assert any("庚金无根" in r for r in S.johu_clauses("庚子 丁亥 甲寅 甲子".split()))
 
 
 def test_mulsang_split_and_groups():
@@ -1242,6 +1254,8 @@ def test_mulsang_split_and_groups():
     m, f = S.jogak_group("육친", EX.split(), None, "M"), S.jogak_group("육친", EX.split(), None, "F")
     assert "안내" not in m and m != f
     assert "여명" not in " ".join(m) and set(S.jogak_group("사람", EX.split())) <= {"성정과 용모", "질병", "부귀빈천과 수요", "수요"}
+    wife = lambda sex: "아내를 두기 어렵다" in str(S.jogak_group("육친", "己卯 乙亥 庚申 庚辰".split(), None, sex))
+    assert wife("M") and not wife("F")                             # 처를 말하는 조각은 여명에 내지 않는다
     natal = {p["id"] for p, _ in S.jogak_match(EX.split())}          # 운에서는 새로 선 것만
     assert not natal & {p["id"] for p, _ in S.jogak_new(EX.split(), "丁未")}
 

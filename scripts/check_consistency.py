@@ -1116,7 +1116,7 @@ JOGAK_SOURCES = {                      # 인용을 맞대는 원문 사본과 �
     "japyeong.json": (ZPZQ, ZPZQ_SHA256),
     "seorak.json": ("tests/fixtures/seorak_pyeongju.txt", "275f917c913329988924a889da31d0f2e03afd0a6fba2ed95ed40bbfa0d93f2b"),
     "jeokcheon.json": ("tests/fixtures/jeokcheon.txt", "be800aa5053ac955f47732be4bac495e6496e533060764c56938ced9c6f239af"),
-    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "e9e9c2c06b7c9eba0bf6487d04f85c3e88cb1dcb1fa0a764086b58872e16510b"),
+    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "c9ade1b6f6f9a5bb34b24a520ceb92438581430e07c15615da24a7df4e31dacd"),
     "yeonhae.json": ("tests/fixtures/yeonhae_japyeong.txt", "37d9f909a856df2c79ab25b833ebb869dded630be05d8c522c71ca93ee2ee65a"),
 }
 JOGAK_SOURCES["johu.json"] = (SRC, SRC_SHA256)

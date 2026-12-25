@@ -1281,8 +1281,10 @@ def _jg_test(ctx, c):
     if "국" in c:                                                         # 다 찬 삼합이나 방합. 「종류」를 주면 그 가운데 하나만 본다
         guk = {k: v for name, table in (("삼합", SAMHAP), ("방합", BANGHAP_OH)) if c.get("종류", name) == name for k, v in table.items()}
         want = {OHENG[g] for g in GAN if sipsin(day, g) in c["국"]} | set(c["국"])      # 오행 대신 십성을 적으면 일간에서 본 그 십성의 국이다(재국·관국)
-        return ["—".join(_jg_name(k, z, False) for k, _, z in cols if z in g) + f" {oh}국"
-                for g, oh in guk.items() if oh in want and all(z in [x for _, _, x in cols] for z in g)]
+        natal = [x for x in cols if x[0] != "운"]
+        full = lambda g, xs: all(z in [x for _, _, x in xs] for z in g)
+        return ["—".join(_jg_name(k, z, False) for k, _, z in (natal if full(g, natal) else cols) if z in g) + f" {oh}국"     # 원국에서 이미 찬 국에 운은 겹칠 뿐이다
+                for g, oh in guk.items() if oh in want and full(g, cols)]
     if "월령상태" in c:                                                    # 월령에서 본 일간의 왕상휴수사
         state = wolryeong_state(OHENG[day], ctx["pillars"][1][1])
         return [f"월지 {ctx['pillars'][1][1]}({OHENG[day]}{state})"] if state in c["월령상태"] else []
