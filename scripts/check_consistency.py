@@ -1116,15 +1116,16 @@ JOGAK_SOURCES = {                      # 인용을 맞대는 원문 사본과 �
     "japyeong.json": (ZPZQ, ZPZQ_SHA256),
     "seorak.json": ("tests/fixtures/seorak_pyeongju.txt", "275f917c913329988924a889da31d0f2e03afd0a6fba2ed95ed40bbfa0d93f2b"),
     "jeokcheon.json": ("tests/fixtures/jeokcheon.txt", "be800aa5053ac955f47732be4bac495e6496e533060764c56938ced9c6f239af"),
-    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "6e1c525f5bc44a46b249327285319c4a68079a3995c15a171ed6ed5c3c67ee42"),
-    "yeonhae.json": ("tests/fixtures/yeonhae_japyeong.txt", "a592a768529f762561c328f0ce507001efb384e5d7454cb10bab251632e751d8"),
+    "samyeong.json": ("tests/fixtures/samyeong_tonghui.txt", "e9e9c2c06b7c9eba0bf6487d04f85c3e88cb1dcb1fa0a764086b58872e16510b"),
+    "yeonhae.json": ("tests/fixtures/yeonhae_japyeong.txt", "37d9f909a856df2c79ab25b833ebb869dded630be05d8c522c71ca93ee2ee65a"),
 }
 JOGAK_SOURCES["johu.json"] = (SRC, SRC_SHA256)
 JOGAK_SOURCES["mulsang.json"] = ("references/38_mulsang.md", None)      # 38번이 정본이라 해시로 묶지 않고 인용과 등급만 맞춘다
-JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", "samyeong_yukchin.json", S.JOGAK_ILJU)})
+JOGAK_SOURCES.update({n: JOGAK_SOURCES["samyeong.json"] for n in ("samyeong_sinsal.json", "samyeong_yukchin.json", "samyeong_iron.json", S.JOGAK_ILJU)})
+JOGAK_SOURCES["yeonhae_iron.json"] = JOGAK_SOURCES["yeonhae.json"]
 JOGAK_LAYERS, JOGAK_DIRS = {"구조", "판정", "풀이"}, {"길", "흉", "양면", "중립"}
 JOGAK_KINDS = {"일치", "조건이 다름", "층이 다름", "반박"}
-JOGAK_TABLE_DOC = "references/41_yupa_table.md"
+JOGAK_TABLE_DOC, JOGAK_IRON_DOC = "references/41_yupa_table.md", "references/43_iron_table.md"
 
 
 def _jogak_sections(path):
@@ -1198,8 +1199,8 @@ def check_jogak():
                 problems.append(f"{where}: {'·'.join(miss)}이 비어 있다")
                 continue
             if p["id"] in where_of: problems.append(f"{where}: id가 겹친다")
-            where_of[p["id"]] = (name, p["주제"])
-            if p["주제"] not in tids and not name.startswith("samyeong_"): problems.append(f"{where}: topics.json에 없는 주제 {p['주제']!r}")
+            where_of[p["id"]] = (d["_유파"].split("(")[0], p["주제"])       # 책 이름 — 같은 책의 다른 파일끼리는 대조가 아니다
+            if p["주제"] not in tids and name not in ("samyeong_sinsal.json", S.JOGAK_ILJU): problems.append(f"{where}: topics.json에 없는 주제 {p['주제']!r}")
             if p["층"] not in JOGAK_LAYERS or p["방향"] not in JOGAK_DIRS:
                 problems.append(f"{where}: 층·방향 값이 어휘에 없다 ({p['층']}·{p['방향']})")
             for c in _jogak_conditions(p["조건"] + p.get("없어야", [])):
@@ -1263,9 +1264,9 @@ def check_jogak():
     for t in topics["주제"]:
         if t.get("이견") and t["이견"] not in items: problems.append(f"topics.json {t['id']}: 23번에 이견 항목 {t['이견']}이 없다")
     check_wolli(quote, data, topics)
-    from build_yupa_table import yupa_table
-    if read(JOGAK_TABLE_DOC) != yupa_table():
-        problems.append(f"{JOGAK_TABLE_DOC}가 조각과 다르다 — python3 scripts/build_yupa_table.py로 다시 만든다")
+    from build_yupa_table import iron_table, yupa_table
+    for doc, make in ((JOGAK_TABLE_DOC, yupa_table), (JOGAK_IRON_DOC, iron_table)):
+        if read(doc) != make(): problems.append(f"{doc}가 조각과 다르다 — python3 scripts/build_yupa_table.py로 다시 만든다")
 
 
 def main():

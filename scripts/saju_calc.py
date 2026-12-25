@@ -1119,7 +1119,7 @@ def analyze_shinsal(pillars):
 JOGAK_DIR = "jogak"
 JOGAK_TOPICS = "topics.json"
 JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json", "samyeong_sinsal.json", "sunwoon.json", "maengpa.json",
-               "johu.json", "mulsang.json", "samyeong_yukchin.json", "yeonhae.json")
+               "johu.json", "mulsang.json", "samyeong_yukchin.json", "samyeong_iron.json", "yeonhae.json", "yeonhae_iron.json")
 WOLLI_FILE = "wolli.json"              # 조각이 따라 나오는 상위 원리 (42번 문서)
 JOGAK_ILJU = "samyeong_ilju.json"      # 삼명통회의 일주·시주별 구절 — 유파 대조와 따로 「삼명통회 일주·시」로 낸다
 JOGAK_COLS = ("년", "월", "일", "시", "운")
@@ -1261,7 +1261,7 @@ def _jg_test(ctx, c):
     if "어느하나" in c: return [h for x in c["어느하나"] for h in _jg_test(ctx, x)]
     if "짝" in c: return _jg_pair(ctx, c["짝"])
     if "격" in c: return [f"{ctx['격']}격"] if ctx["격"] in c["격"] else []
-    if "글자" in c and "자리" in c:
+    if "글자" in c and "자리" in c and "관계" not in c:
         hits = [_jg_name(cols[i][0], x, gan) for i, gan, x, _ in _jg_cells(ctx, c["자리"]) if x in c["글자"]]
         return hits if len(hits) >= c.get("최소", 1) else []
     if "십성" in c:
@@ -1288,7 +1288,8 @@ def _jg_test(ctx, c):
         return [f"월지 {ctx['pillars'][1][1]}({OHENG[day]}{state})"] if state in c["월령상태"] else []
     if "별" in c:                                                         # 육친을 맡은 십성(夫星·子星)이 월령이나 한 지지에서 어떤 힘을 받는가. 있는지는 따로 묻는다
         stars = [g for g in GAN if sipsin(day, g) in c["별"]]
-        if c.get("숨음"): return [_jg_name(k, z, False) + f" 속 {g}" for k, _, z in cols for g in JANGGAN[z] if g in stars]
+        if c.get("숨음"):
+            return [_jg_name(k, z, False) + f" 속 {g}" for k, _, z in cols if "자리" not in c or k in c["자리"] for g in JANGGAN[z] if g in stars]
         if "월령" in c:
             mz = ctx["pillars"][1][1]
             return [f"월지 {mz}({sipsin(day, g)} {g} {wolryeong_state(OHENG[g], mz)})" for g in stars if wolryeong_state(OHENG[g], mz) in c["월령"]]
