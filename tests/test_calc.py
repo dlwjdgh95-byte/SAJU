@@ -374,7 +374,7 @@ def test_cli_foreign_zone_needs_longitude():
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--inyeon-scan", "2026-2030"],
     ["--birth", "1999-11-25 24:30", "--gender", "M"],
 ])
-def test_cli_clean_errors(argv, capsys):
+def test_cli_clean_errors(argv):
     with pytest.raises(SystemExit) as e:
         run_cli(*argv)
     assert isinstance(e.value.code, str)          # 메시지로 끝난다 (traceback 아님)

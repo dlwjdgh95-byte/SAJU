@@ -257,9 +257,6 @@ RANK_EXEMPT = {("乙", "午"): ({frozenset("丙癸")}, True, "三夏 머리말 �
                ("壬", "未"): ({frozenset("甲癸")}, True, "「先用辛金癸水，次用甲木」과 「先辛后甲，次取癸水」가 甲·癸 순서에서 엇갈린다"),
                ("癸", "寅"): ({frozenset("辛庚"), frozenset("丙庚")}, False, "「先用辛金…次用丙火」와 「辛金为主，庚金次之，丙亦不可少」가 丙·庚 순서에서 엇갈린다 — 그래서 「辛金为主，庚金次之」의 庚이 辛 바로 다음이 아닌 것(辛·庚 쌍)도 뺀다"),
                ("己", "戌"): ({frozenset("甲癸")}, True, "三秋 공통 「先癸后丙」 뒤에 「九月土盛，宜甲木疏之」가 九月만 甲을 앞세운다")}
-# 그 달 단락이 있는데도 json 인용을 계절 머리말(三秋甲木 같은 달 숫자 없는 단락 포함)에서 가져온 달 — 그 달 단락에 취용 순서를 밝힌 문장이 없을 때만.
-# 머리말 문장 중간에 그 달이 나오는 인용(「…七月甲堪为戟…」)도 N月로 시작하지 않으면 여기에 올려야 통과한다. 지금은 비어 있다
-PREFACE_OK = {}
 # RANK_EXEMPT 달마다 md 그 달 절에 엇갈림을 밝힌 문장 — 이 문장이 빠지면 면제의 근거가 사라진다
 RANK_EXEMPT_NOTE = {("乙", "午"): "원문이 스스로 갈리는 곳",
                     ("乙", "酉"): "추분 후에는 병화를 먼저",
@@ -824,7 +821,7 @@ def check_johu():
             if order[0] != g and order[0] not in q:
                 problems.append(f"{name} {MON_HEAD[z]}: json 인용에 원문 1순위 {order[0]}이 없다 — 취용 근거 문장을 인용할 것")
             lead = LEAD.match(q)
-            if own.strip() and q not in own and not (lead and S.MONTH_ZHI.index(z) in _months_of(lead.group(0))) and (g, z) not in PREFACE_OK:
+            if own.strip() and q not in own and not (lead and S.MONTH_ZHI.index(z) in _months_of(lead.group(0))):
                 problems.append(f"{name} {MON_HEAD[z]}: 그 달 단락이 있는데 json 인용이 {season} 머리말 문장이다 — 그 달 단락에서 인용할 것")
             for s_ in order:
                 if s_ != g and s_ not in EXAM.sub(" ", plain):

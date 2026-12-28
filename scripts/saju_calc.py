@@ -930,7 +930,7 @@ def sangsin_unse(pillars, ug, label="운"):
     """운 천간 하나가 격 1순위의 상신을 건드리는가 → 걸린 것만 문장 목록. 없으면 []."""
     data = sangsin_table()
     if data is None: return []
-    day, gans = pillars[2][0], [p[0] for p in pillars]
+    day = pillars[2][0]
     gun = gyeok_gun(gyeok_candidates(pillars)["후보"][0]["격"])
     if gun is None: return []
     found, _ = sangsin_chains(pillars, gun)
@@ -1202,7 +1202,7 @@ def _jg_samhap(ctx, cols=None):
     zs = [(i, z) for i, (c, _, z) in enumerate(ctx["cols"]) if not cols or c in cols]
     return [[i for i, z in zs if z in guk] for guk in SAMHAP if all(any(z == g for _, z in zs) for g in guk)]
 
-def _jg_rooted(ctx, gan, zhis):
+def _jg_rooted(gan, zhis):
     return any(OHENG[j] == OHENG[gan] for z in zhis for j in JANGGAN[z])
 
 def _jg_shinsal(ctx, name, base=None):
@@ -1356,10 +1356,10 @@ def _jg_test(ctx, c):
     if "무근" in c:
         zs = [z for _, _, z in cols]
         return [_jg_name(k, g, True) + f"({sipsin(day, g)})" for k, g, _ in cols
-                if k != "일" and sipsin(day, g) in c["무근"] and not _jg_rooted(ctx, g, zs)]
+                if k != "일" and sipsin(day, g) in c["무근"] and not _jg_rooted(g, zs)]
     if "글자뿌리" in c:                                                    # 드러난 그 천간들이 저마다 지장간에 같은 오행을 두었다
         zs, on = [z for _, _, z in cols], [(k, g) for k, g, _ in cols if g in c["글자뿌리"]]
-        ok = on and set(c["글자뿌리"]) <= {g for _, g in on} and all(_jg_rooted(ctx, g, zs) for _, g in on)
+        ok = on and set(c["글자뿌리"]) <= {g for _, g in on} and all(_jg_rooted(g, zs) for _, g in on)
         return [_jg_name(k, g, True) + "(통근)" for k, g in on] if ok else []
     if "양인" in c: return [h for h in _jg_shinsal(ctx, "양인") if h[0] in c["양인"]]
     if "글자녹" in c: return [_jg_name(k, z, False) for k, _, z in cols if k in c["글자녹"] and z == ROK[day]]
@@ -1369,12 +1369,12 @@ def _jg_test(ctx, c):
         if not ctx["unse"]: return []
         (ug, uz), natal = ctx["unse"], cols[:-1]
         clash = KE[OHENG[ug]] == OHENG_Z[uz] or KE[OHENG_Z[uz]] == OHENG[ug]
-        loose = clash and not _jg_rooted(ctx, ug, [uz])                 # 干支가 서로 극하고 지장간에도 같은 오행이 없다
+        loose = clash and not _jg_rooted(ug, [uz])                 # 干支가 서로 극하고 지장간에도 같은 오행이 없다
         if "운무근" in c: return [f"운 {ug}{uz}"] if loose else []
         if "운통근" in c: return [] if loose else [f"운 {ug}{uz}"]
         if "운뿌리" in c:
             return [f"{_jg_name(k, g, True)} → 운지 {uz}" for k, g, _ in natal
-                    if k != "일" and not _jg_rooted(ctx, g, [z for _, _, z in natal]) and _jg_rooted(ctx, g, [uz])]
+                    if k != "일" and not _jg_rooted(g, [z for _, _, z in natal]) and _jg_rooted(g, [uz])]
         return [f"{_jg_name(k, z, False)} 속 {ug} → 운간 {ug}" for k, _, z in natal if ug in JANGGAN[z]] \
             if ug not in [g for _, g, _ in natal] else []
     m = next((k for k in c if len(k) == 2 and k[0] in "년월일시운" and k[1] in "간지주"), None)
