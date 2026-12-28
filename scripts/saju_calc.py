@@ -625,7 +625,21 @@ GUNGBOK_FILE = dict(zip("甲乙丙丁戊己庚辛壬癸",
     ["01_gungbok_gapmok.md", "02_gungbok_eulmok.md", "03_gungbok_byunghwa.md", "04_gungbok_junghwa.md",
      "05_gungbok_muto.md", "06_gungbok_gito.md", "07_gungbok_gyunggeum.md", "08_gungbok_singeum.md",
      "09_gungbok_imsu.md", "10_gungbok_gyesu.md"]))
+JOHU_FILE = "johu_wonmun.json"
 REF_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "references")
+
+_REF_JSON = {}
+
+def ref_json(*names):
+    """references 아래 JSON 자료. 파일이 없거나 깨졌으면 None — 설치본에 자료가 빠져도 나머지 계산은 돈다. 한 번 읽은 것은 다시 읽지 않는다."""
+    path = os.path.join(REF_DIR, *names)
+    if path not in _REF_JSON:
+        try:
+            with open(path, encoding="utf-8") as f:
+                _REF_JSON[path] = json.load(f)
+        except (OSError, ValueError):
+            _REF_JSON[path] = None
+    return _REF_JSON[path]
 
 def _section_lines(path, start_pat):
     """문서에서 start_pat이 든 제목 줄부터 다음 같은·상위 제목 직전까지의 줄 범위(1부터). 없으면 None."""
@@ -646,14 +660,14 @@ def johu_lookup(day, mz):
     조후 문서는 파일마다 12달이 다 들어 있어 길다 — 그 달 절과 요약 매트릭스만 읽게 한다."""
     name = GUNGBOK_FILE[day]
     out = {"일간·월령": f"{day}일간 {mz}월"}
-    try:
-        with open(os.path.join(REF_DIR, "johu_wonmun.json"), encoding="utf-8") as f:
-            e = json.load(f)["table"][day][mz]
+    data = ref_json(JOHU_FILE)
+    if data is not None:
+        e = data["table"][day][mz]
         out["취용 순서"] = " → ".join(f"{g}({sipsin(day, g)})" for g in e["order"])
         out["원문"] = e["quote"]
         out["취용의 까닭"] = johu_reason(day, mz, e["order"])
-    except OSError:
-        out["취용 순서"] = f"references/johu_wonmun.json 없음 — {name}의 그 달 절에서 읽는다"
+    else:
+        out["취용 순서"] = f"references/{JOHU_FILE} 없음(또는 읽을 수 없음) — {name}의 그 달 절에서 읽는다"
     doc = os.path.join(REF_DIR, name)
     try:
         mon = _section_lines(doc, f"({mz}月生)")
@@ -738,21 +752,13 @@ def mulsang_split(pillars, unse=None):
 
 # ── 상신(相神)의 인과 고리 (references/39_sangsin.md, sangsin.json) ──
 SANGSIN_FILE = "sangsin.json"
-_SANGSIN = {}
 SANGSIN_RULE_LAYERS = ("대운", "세운")                      # 이 층위의 합거·제복은 규칙, 그 아래는 후보 (19번 §10-1)
 GYEOK_GUN = [("건록", "록겁"), ("월겁", "록겁"), ("비겁", "록겁"), ("양인", "양인"), ("정관격", "정관"), ("칠살격", "칠살"),
              ("재격", "재"), ("인격", "인"), ("인수격", "인"), ("식신격", "식신"), ("상관격", "상관")]
 
 def sangsin_table():
-    """sangsin.json. 파일이 없거나 깨졌으면 None — 설치본에 자료가 빠져도 나머지 계산은 돈다."""
-    path = os.path.join(REF_DIR, SANGSIN_FILE)
-    if path not in _SANGSIN:
-        try:
-            with open(path, encoding="utf-8") as f:
-                _SANGSIN[path] = json.load(f)
-        except (OSError, ValueError):
-            _SANGSIN[path] = None
-    return _SANGSIN[path]
+    """sangsin.json. 없거나 깨졌으면 None."""
+    return ref_json(SANGSIN_FILE)
 
 def gyeok_gun(name):
     """격 이름 → 상신 조각의 격군. 국으로만 정한 「관살격」·「식상격」은 정·편을 가리지 못하므로 None."""
@@ -1122,6 +1128,8 @@ JOGAK_FILES = ("japyeong.json", "seorak.json", "jeokcheon.json", "samyeong.json"
                "johu.json", "mulsang.json", "samyeong_yukchin.json", "samyeong_iron.json", "yeonhae.json", "yeonhae_iron.json")
 WOLLI_FILE = "wolli.json"              # 조각이 따라 나오는 상위 원리 (42번 문서)
 JOGAK_ILJU = "samyeong_ilju.json"      # 삼명통회의 일주·시주별 구절 — 유파 대조와 따로 「삼명통회 일주·시」로 낸다
+DATA_FILES = (JOHU_FILE, SANGSIN_FILE, MULSANG_DOC,          # 이 스크립트가 references에서 읽는 자료 — 로더가 --data-files로 받아 간다(01~10번은 필요한 것만 따로)
+              *(f"{JOGAK_DIR}/{n}" for n in (JOGAK_TOPICS, WOLLI_FILE, *JOGAK_FILES, JOGAK_ILJU)))
 JOGAK_COLS = ("년", "월", "일", "시", "운")
 _JOGAK = {}
 # 관계 이름 → 두 지지 표 (삼합은 세 글자라 따로 센다)
@@ -1131,12 +1139,7 @@ def jogak_table():
     """references/jogak의 조각 전부 → {주제, 대조, 조각:[…유파·등급을 붙인 조각], 없는파일, 일주}. topics.json이 없으면 None."""
     base = os.path.join(REF_DIR, JOGAK_DIR)
     if base not in _JOGAK:
-        def load(name):
-            try:
-                with open(os.path.join(base, name), encoding="utf-8") as f:
-                    return json.load(f)
-            except (OSError, ValueError):
-                return None
+        load = lambda name: ref_json(JOGAK_DIR, name)
         topics, files, ilju = load(JOGAK_TOPICS), {n: load(n) for n in JOGAK_FILES}, load(JOGAK_ILJU)
         _JOGAK[base] = topics and {
             "주제": topics["주제"], "대조": topics["대조"], "없는파일": [n for n, d in files.items() if d is None],
@@ -1146,14 +1149,8 @@ def jogak_table():
 
 def wolli_table():
     """references/jogak/wolli.json → {id: 원리}. 없으면 빈 dict."""
-    path = os.path.join(REF_DIR, JOGAK_DIR, WOLLI_FILE)
-    if path not in _JOGAK:
-        try:
-            with open(path, encoding="utf-8") as f:
-                _JOGAK[path] = {w["id"]: w for w in json.load(f)["원리"]}
-        except (OSError, ValueError):
-            _JOGAK[path] = {}
-    return _JOGAK[path]
+    data = ref_json(JOGAK_DIR, WOLLI_FILE)
+    return {w["id"]: w for w in data["원리"]} if data else {}
 
 def wolli_path(name):
     """원리 하나를 근본까지 거슬러 올라간 길. 전제가 여럿이면 첫째 전제를 따라간다. 추론으로 이은 자리에는 (추론)을 붙인다."""
@@ -1423,6 +1420,18 @@ def _jg_source(b):
     if "권" in b: return f"{b['권']}권"
     return b["곳"] if "곳" in b else f"{b['장']}장" if isinstance(b["장"], int) else b["장"]
 
+JOGAK_SOFT = ("가설", "후보")          # 출처 옆에 등급을 밝혀 적는 조각
+
+def _jg_sources(p):
+    """조각 하나의 출처 전부."""
+    return "·".join(dict.fromkeys(_jg_source(b) for b in p["근거"]))
+
+def _jg_note(p, *tags):
+    """조각 뒤 괄호에 적는 말: 출처, 확정이 아닌 등급, 꼬리표, 따로 볼 것."""
+    grade = [p["등급"]] if p["등급"] in JOGAK_SOFT else []
+    more = ["따로 볼 것: " + " / ".join(p["미정"])] if p.get("미정") else []
+    return "; ".join([_jg_sources(p), *grade, *tags, *more])
+
 def yupa_contrast(pillars, unse=None, gender=None):
     """「유파 대조」: 두 유파 이상이 같은 자리를 두고 말하는 주제. 유파마다 요지와 출처, 유파끼리 갈리는 종류."""
     data = jogak_table()
@@ -1438,11 +1447,8 @@ def yupa_contrast(pillars, unse=None, gender=None):
         if all(c.get("상시") for c in notes): continue                   # 거의 모든 명조에 서는 일반론뿐이면 싣지 않는다(41번 표에 있다)
         by = {}
         for p, hits in mine:
-            src = "·".join(dict.fromkeys(_jg_source(b) for b in p["근거"]))
-            if p["등급"] in ("가설", "후보"): src += f"; {p['등급']}"
-            if JOGAK_DUP in hits: src += f"; {JOGAK_DUP}"
-            more = "; 따로 볼 것: " + " / ".join(p["미정"]) if p.get("미정") else ""
-            by.setdefault(p["유파"], []).append(f"{p['결과']} ({src}{more})")
+            note = _jg_note(p, *([JOGAK_DUP] if JOGAK_DUP in hits else []))
+            by.setdefault(p["유파"], []).append(f"{p['결과']} ({note})")
         out[t["제목"]] = {"걸린 자리": list(dict.fromkeys(h for _, hs in mine for h in hs if h != JOGAK_DUP)), "유파": by,
                         "견줌": [f"[{c['종류']}] {c['말']}" for c in notes]}
         if t.get("원리") and wolli_table(): out[t["제목"]]["원리"] = [wolli_path(w) for w in t["원리"]]
@@ -1461,11 +1467,9 @@ def jogak_group(group, pillars, unse=None, gender=None):
     for t in data["주제"]:
         if t.get("묶음") != group: continue
         by = {}
-        for p, hits in rows:
-            if p["주제"] != t["id"]: continue
-            src = "·".join(dict.fromkeys(_jg_source(b) for b in p["근거"])) + (f"; {p['등급']}" if p["등급"] in ("가설", "후보") else "")
-            more = "; 따로 볼 것: " + " / ".join(p["미정"]) if p.get("미정") else ""
-            by.setdefault(p["유파"], []).append(f"{p['결과']} [{p['방향']}] ({src}{more})")
+        for p, _ in rows:
+            if p["주제"] == t["id"]:
+                by.setdefault(p["유파"], []).append(f"{p['결과']} [{p['방향']}] ({_jg_note(p)})")
         if not by: continue
         out[t["제목"]] = by
         notes = [f"[{c['종류']}] {c['말']}" for c in data["대조"] if c["주제"] == t["id"] and set(c["조각"]) <= ids]
@@ -2203,6 +2207,12 @@ def export_tables():
         "BAEKHO": sorted(BAEKHO, key=lambda gz: (GAN.index(gz[0]), ZHI.index(gz[1]))),
         "GWAEGANG": sorted(GWAEGANG, key=lambda gz: (GAN.index(gz[0]), ZHI.index(gz[1]))),
         "SAMJAE": SAMJAE,
+        "SIPSEONG_GROUP": SIPSEONG_GROUP, "GROUP_ORDER": GROUP_ORDER,
+        "GYEOK_NAME": GYEOK_NAME, "GYEOK_GROUP": GYEOK_GROUP,
+        "UNSEONG_STATE": UNSEONG_STATE,
+        "SLOT_PAIR": {"·".join(sorted(p)): name for p, name in SLOT_PAIR.items()},
+        "QUADRANT": {hold + st: v.split(" — ")[0].replace("⚠️ ", "") for (hold, st), v in QUADRANT.items()},   # 웹은 이름만 쓴다
+        "GOJI_KEY": {z: "".join(k) for z, k in GOJI_KEY.items()}, "GOJI_CHUNG": GOJI_CHUNG,
     }
 
 # ═══════════════════════ 11. CLI ═══════════════════════
@@ -2286,10 +2296,13 @@ def unknown_time_scan(day0, zone="Asia/Seoul", tz=None, longitude=126.978, solar
     return {"alt": [tuple(r) for r in alt], "amb": (amb[0], amb[-1]) if amb else None, "gap": bool(amb) and off[1] > off[0],
             "amb_alt": [tuple(r) for r in amb_alt], "dst": rows[0][2] or rows[1439][2]}
 
-def _birth_block(a):
-    """--birth 처리 → (pillars, res 일부, 경고 목록)."""
+def _need_ephem():
     if ephem is None:
         sys.exit("ephem 미설치: pip install ephem --break-system-packages")
+
+def _birth_block(a):
+    """--birth 처리 → (pillars, res 일부, 경고 목록)."""
+    _need_ephem()
     m = re.fullmatch(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?\s*", a.birth)
     bad = f"--birth 형식 오류: {a.birth!r} (예: \"1999-11-25 20:00\", 시각을 모르면 \"1999-11-25\")"
     if not m:
@@ -2475,6 +2488,7 @@ def build_parser():
     ap.add_argument("--brief", action="store_true", help="⚠️ 규범 문장·대형 참고표를 뺀 요약 출력 (규범은 references 문서에 있다)")
     ap.add_argument("--json", action="store_true", help="한 줄짜리 압축 JSON 출력 (기본은 들여쓴 JSON)")
     ap.add_argument("--export-tables", action="store_true", help="장간·관계·신살 표를 JSON으로 내보낸다 (웹 엔진·일치 검사용)")
+    ap.add_argument("--data-files", action="store_true", help="이 스크립트가 references/에서 읽는 자료 파일 이름을 한 줄에 하나씩 낸다 (github-linked 로더용)")
     return ap
 
 def _emit(obj, a):
@@ -2505,9 +2519,14 @@ def main(argv=None):
         v = getattr(a, opt)
         if v is not None and not v.strip():                 # 빈 값은 옵션을 안 준 것과 같아 보여 조용히 넘어가므로 막는다
             sys.exit(f"--{opt.replace('_', '-')}에 빈 값을 줄 수 없다")
-    if a.export_tables:
+    if a.export_tables or a.data_files:
         others = (natal + birth_only + place_opts + jang + (["--year-fortune"] if a.year_fortune is not None else [])
                   + [o for o, on in [("--json", a.json), ("--brief", a.brief)] if on])
+        if a.data_files:
+            others += ["--export-tables"] if a.export_tables else []
+            if others:
+                sys.exit(f"--data-files는 자료 파일 이름만 낸다 — {'·'.join(others)}와 함께 쓸 수 없다")
+            print("\n".join(DATA_FILES)); return
         if others:
             sys.exit(f"--export-tables는 기본 장간표와 학파별 장간표(JANGGAN_SCHOOLS)를 함께 담은 표 묶음을 그대로 내보낸다 — "
                      f"{'·'.join(others)}와 함께 쓸 수 없다")
@@ -2535,8 +2554,7 @@ def main(argv=None):
     if a.combo_daewoon and a.combo_year is None and a.day is None:
         sys.exit("--combo-daewoon은 --combo-year·--day와 함께 쓴다")
     if a.year_fortune is not None:
-        if ephem is None:
-            sys.exit("ephem 미설치: pip install ephem --break-system-packages")
+        _need_ephem()
         zone = _check_zone(a.zone or PLACES[_check_place(a.place)][1])
         _emit({"세운": f"{a.year_fortune}년 {sewoon(a.year_fortune)}",
                "월운": wolwoon_table(a.year_fortune, a.tz, zone)}, a); return
@@ -2561,8 +2579,7 @@ def main(argv=None):
         others = [o for o in natal if o not in ("--pillars", "--birth", "--combo-year", "--combo-daewoon")]
         if others:
             sys.exit(f"--combo-year는 요약표만 낸다 — {'·'.join(others)}와 함께 쓸 수 없다")
-        if ephem is None:
-            sys.exit("ephem 미설치: pip install ephem --break-system-packages")
+        _need_ephem()
         res = {"pillars": ps, "연간 조합": combo_year(ps, a.combo_year, a.combo_daewoon, getattr(a, "year_tz", a.tz), zone)}
         if warn: res["경고"] = warn
         _emit(res, a); return
@@ -2570,8 +2587,7 @@ def main(argv=None):
         others = [o for o in natal if o not in ("--pillars", "--birth", "--day", "--combo-daewoon", "--yongsin")]
         if others:
             sys.exit(f"--day는 일진 표만 낸다 — {'·'.join(others)}와 함께 쓸 수 없다")
-        if ephem is None:
-            sys.exit("ephem 미설치: pip install ephem --break-system-packages")
+        _need_ephem()
         d0, d1 = parse_day_spec(a.day)
         dw = extra.get("대운")
         pick = (lambda d: a.combo_daewoon) if a.combo_daewoon else (lambda d: daewoon_on(dw, d)) if dw else (lambda d: None)

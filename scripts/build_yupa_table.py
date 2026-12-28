@@ -27,10 +27,9 @@ def _cell(text):
 
 def _say(p):
     """조각 하나의 요지·따로 볼 것·출처."""
-    src = "·".join(dict.fromkeys(S._jg_source(b) for b in p["근거"]))
     more = f" [따로 볼 것: {' / '.join(p['미정'])}]" if p.get("미정") else ""
-    grade = f" ({p['등급']})" if p["등급"] in ("후보", "가설") and not p["유파"].startswith("맹파") else ""
-    return _cell(f"{p['결과']}{grade} — {src}{more}")
+    grade = f" ({p['등급']})" if p["등급"] in S.JOGAK_SOFT and not p["유파"].startswith("맹파") else ""
+    return _cell(f"{p['결과']}{grade} — {S._jg_sources(p)}{more}")
 
 
 def _iron(p):

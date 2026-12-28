@@ -15,7 +15,7 @@ git diff로 바뀐 줄을 리뷰한다. 본문 산문의 순서 표기는 검사
 다시 만든 뒤 check_consistency의 궁통보감 검사 결과(실패·확인 권장)를 함께 보여 준다.
 """
 
-import json, os, sys
+import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
@@ -122,16 +122,31 @@ def gyeok_names(pillars):
     return [x["격"] for x in S.gyeok_candidates(pillars)["후보"]]
 
 
+def read_ref(rel):
+    """references 아래 파일의 글."""
+    with open(os.path.join(HERE, "..", "references", rel), encoding="utf-8") as f:
+        return f.read()
+
+
+def johu_table():
+    """johu_wonmun.json의 {일간: {월지: {order, quote}}}."""
+    return json.loads(read_ref("johu_wonmun.json"))["table"]
+
+
+def corpus_cases():
+    """24번 원전 명조를 차례로 (장 이름, 번호, 기둥 목록)."""
+    chap = None
+    for l in read_ref("24_japyeong_cases.md").splitlines():
+        m = re.match(r"^## .*〔(.+?)〕", l)
+        if m:
+            chap = m.group(1); continue
+        m = re.match(r"^### (\S+)\. .*?〔(.+?)〕", l)
+        if m: yield chap, m.group(1), m.group(2).split()
+
+
 def corpus():
     """24번 원전 명조 전부의 격 후보 — 웹 엔진 격 규칙 검사용."""
-    import re
-    rows = []
-    for l in open(os.path.join(HERE, "..", "references", "24_japyeong_cases.md"), encoding="utf-8"):
-        m = re.match(r"^### (\S+)\. .*?〔(.+?)〕", l)
-        if m:
-            ps = m.group(2).split()
-            rows.append({"id": m.group(1), "pillars": ps, "gyeok": gyeok_names(ps)})
-    return rows
+    return [{"id": i, "pillars": ps, "gyeok": gyeok_names(ps)} for _, i, ps in corpus_cases()]
 
 
 def injong_expect(pillars):
@@ -182,11 +197,8 @@ def _checker():
 
 def johu_quotes():
     """{일간: {월지: {"quote": json 인용, "wonmun": 그 달 '원문' 줄의 「」 인용 목록}}}. 월별 절은 check_consistency와 같이 읽는다."""
-    import re
     C = _checker()
-    ref = os.path.join(HERE, "..", "references")
-    with open(os.path.join(ref, "johu_wonmun.json"), encoding="utf-8") as f:
-        table = json.load(f)["table"]
+    table = johu_table()
     out = {}
     for g, path in zip(S.GAN, johu_files()):
         with open(path, encoding="utf-8") as f:
@@ -205,7 +217,7 @@ def johu_files():
 
 def johu_docs():
     """{파일: {"절 제목": 해시}} — 01~10번 본문을 ##·### 절마다 고정한다(줄 끝 공백은 무시, 같은 제목은 ' #2'를 붙인다)."""
-    import hashlib, re
+    import hashlib
     out = {}
     for path in johu_files():
         with open(path, encoding="utf-8") as f:

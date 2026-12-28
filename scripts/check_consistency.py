@@ -222,7 +222,6 @@ NUM = "正二三四五六七八九十一"
 HZ = "[甲乙丙丁戊己庚辛壬癸]"
 HE = "[木火土金水]?"
 RUN = "((?:" + HZ + HE + ")+)"
-STEMS = "甲乙丙丁戊己庚辛壬癸"
 # 원문 순위 말 — 先X后Y·X先Y后·先X…次Y·先X…后用Y·无X用Y는 X가 Y보다 앞, 取Y辅X는 X가 Y보다 앞
 PAIR = re.compile(r"先(?:用|取|看)?(" + HZ + ")" + HE + r"[^。；]{0,6}?(?:后|次)(?:用|取|看)?(" + HZ + ")|(" + HZ + ")先(" + HZ + ")后"
                   r"|无(" + HZ + ")" + HE + r"[^。；，]{0,2}?用(" + HZ + ")|取(" + HZ + ")" + HE + "辅(" + HZ + ")"
@@ -266,9 +265,7 @@ RANK_EXEMPT_NOTE = {("乙", "午"): "원문이 스스로 갈리는 곳",
                     ("己", "戌"): "「九月土盛，宜甲木疏之，余皆酌用」을 더한다"}
 # 매트릭스 계절 칸의 첫말 — 인월부터. 같은 뜻의 다른 낱말도 있어 확인 권장으로만 낸다
 SEASON_CELL = ["초봄", "봄 극성", "늦봄", "초여름", "한여름", "늦여름", "초가을", "가을 극성", "늦가을", "초겨울", "한겨울", "늦겨울"]
-JOHU_FILES = ["01_gungbok_gapmok.md", "02_gungbok_eulmok.md", "03_gungbok_byunghwa.md", "04_gungbok_junghwa.md",
-              "05_gungbok_muto.md", "06_gungbok_gito.md", "07_gungbok_gyunggeum.md", "08_gungbok_singeum.md",
-              "09_gungbok_imsu.md", "10_gungbok_gyesu.md"]      # 일간 차례 — 다른 이름의 사본이 끼어도 일간이 밀리지 않는다
+JOHU_FILES = list(S.GUNGBOK_FILE.values())      # 일간 차례 — 다른 이름의 사본이 끼어도 일간이 밀리지 않는다
 # errata로 고친 요약·비교 문장 가운데 검사기가 뜻으로 읽지 못하는 것 — 되돌리면 실패한다. 고칠 때는 errata와 함께 이 목록도 고친다
 ERRATA_PINNED = [
     ("09_gungbok_imsu.md", "묘·사월은 신금이 경금보다 앞서고 미월은 신금만 쓴다", "#36 ⑦"),
@@ -466,7 +463,7 @@ def _kept_sentences(q):
 
 def _negated(text):
     """꺼리는 말(NEG·NEG_USE) 속 천간."""
-    return {c for m in NEG.finditer(text) for c in m.group(1)} | {c for m in NEG_USE.finditer(text) for grp in m.groups() if grp for c in grp if c in STEMS}
+    return {c for m in NEG.finditer(text) for c in m.group(1)} | {c for m in NEG_USE.finditer(text) for grp in m.groups() if grp for c in grp if c in S.GAN}
 
 
 def _head_stems(s_, g, keep_g=False):
@@ -503,7 +500,7 @@ def _rank_problems(g, z, q, order, is_json=False):
             if a in order and b in order and order.index(a) > order.index(b):
                 out.append(({a, b}, f"「{m.group(0)}」는 {a}가 {b}보다 앞인데 취용 순서는 {o}"))
         for m, strong in [(m, True) for m in FOLLOW.finditer(s_)] + [(m, False) for m in WEAK.finditer(s_)]:
-            ys = [c for c in (m.group(1) or m.group(2) or m.group(3)) if c in STEMS]
+            ys = [c for c in (m.group(1) or m.group(2) or m.group(3)) if c in S.GAN]
             lead = []
             if m.group(1) and len(ys) > 1 and re.search(r"(?:后|次)(?:用|取|看)?$", s_[: m.start(1)]):
                 lead = ys[:1]                  # 先癸后丁庚金次之 — 丁은 后의 글자라 庚보다 앞이다
@@ -594,7 +591,7 @@ def _anchor_problems(z, q, allowed):
 
 KO_MONTH = dict(zip("인묘진사오미신유술해자축", S.MONTH_ZHI))
 KO_MONTH_NO = {"정": 0, "이": 1, "삼": 2, "사": 3, "오": 4, "육": 5, "칠": 6, "팔": 7, "구": 8, "십": 9, "십일": 10, "십이": 11, "동짓": 10, "섣": 11}
-KO_STEM = "갑목|을목|병화|정화|무토|기토|경금|신금|임수|계수"
+KO_STEM = "|".join(KO)
 GLOSS_ITEM = r"[갑을병정무기경신임계]\(" + HZ + r"[^)]*\)"                      # 무(戊) — 한 글자 이름에 한자를 단 것
 STEM_ITEM = r"(?:(?:" + KO_STEM + r")(?:\([^)]*\))?|" + GLOSS_ITEM + "|" + HZ + HE + ")"
 CHAIN_ITEM = r"(?:[가-힣]{2}(?:\([^)]*\))?|" + GLOSS_ITEM + "|" + HZ + HE + ")"
@@ -617,8 +614,6 @@ STEM_SUBJ = re.compile(r"(?:(?:^-?\s*|[,，.。;；:：|]\s*)(" + KO_STEM + "|" 
                        r"|(?<![가-힣])(" + KO_STEM + r")의(?=\s*(?:[인묘진사오미신유술해자축]·?)+월))")    # 마디 첫머리 주어, 또는 어디서든 '갑목의 진월'
 # 조건·반론 마디의 사슬은 그 달 취용 순서가 아니다 — '…하면', '…때', 다른 해석을 소개하는 말
 CHAIN_SKIP = re.compile(r"[가-힣]면(?![가-힣])|때(?![가-힣])|해석|견해|학파|현대|일부|흔히|잘못|오류|폐기|아니라|支会|支成|[若或如凡]")
-GEN = {"木": "火", "火": "土", "土": "金", "金": "水", "水": "木"}
-ELEM = {c: e for e, cs in zip("木火土金水", ["甲乙", "丙丁", "戊己", "庚辛", "壬癸"]) for c in cs}
 
 
 def _ko_months(m):
@@ -726,7 +721,7 @@ def _chains(txt, g):
             if CHAIN_SKIP.search(clause):
                 continue
             stems = [_item_stem(p_) for p_ in parts]
-            if len(stems) >= 3 and stem in stems and all(GEN[ELEM.get(x, "木")] == ELEM.get(y) for x, y in zip(stems, stems[1:])):
+            if len(stems) >= 3 and stem in stems and all(S.SHENG[S.OHENG.get(x, "木")] == S.OHENG.get(y) for x, y in zip(stems, stems[1:])):
                 continue                            # 상생 흐름
             yield ln, stem, zs, text, stems, "chain"
         pairs = [(m.start(), m.end(), m.group(0), (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))) for m in PAIR_MD.finditer(line)]
