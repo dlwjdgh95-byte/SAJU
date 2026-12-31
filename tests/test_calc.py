@@ -233,19 +233,16 @@ def _chapter_of(name):
 
 @pytest.mark.parametrize("school", ["jangan_ga", "wolryul"])
 def test_corpus_top1_matches_chapter(school):          # errata #20 — 24번 원전 명조
-    chap, total, hit, miss = None, 0, 0, []
+    total, hit, miss = 0, 0, []
     try:
         S.set_janggan_school(school)
-        for l in open(os.path.join(ROOT, "references", "24_japyeong_cases.md"), encoding="utf-8"):
-            m = re.match(r"^## .*〔(.+?)〕", l)
-            if m:
-                chap = CHAPTER.get(m.group(1)); continue
-            m = re.match(r"^### (\S+)\. .*?〔(.+?)〕", l)
-            if m and chap:
-                top = S.gyeok_candidates(m.group(2).split())["후보"][0]["격"]
+        for title, name, ps in F.corpus_cases():
+            chap = CHAPTER.get(title)
+            if chap:
+                top = S.gyeok_candidates(ps)["후보"][0]["격"]
                 total += 1
                 if _chapter_of(top) == chap: hit += 1
-                else: miss.append((m.group(1), top))
+                else: miss.append((name, top))
     finally:
         S.set_janggan_school("jangan_ga")
     assert total == 71 and hit == 71, miss
@@ -374,7 +371,7 @@ def test_cli_foreign_zone_needs_longitude():
     ["--pillars", "己卯 乙亥 辛巳 戊戌", "--inyeon-scan", "2026-2030"],
     ["--birth", "1999-11-25 24:30", "--gender", "M"],
 ])
-def test_cli_clean_errors(argv, capsys):
+def test_cli_clean_errors(argv):
     with pytest.raises(SystemExit) as e:
         run_cli(*argv)
     assert isinstance(e.value.code, str)          # 메시지로 끝난다 (traceback 아님)
@@ -443,6 +440,8 @@ def test_cli_time_unknown():                              # errata #38 — 시�
     ["--export-tables", "--birth", "1990-01-01 10:00"],
     ["--export-tables", "--janggan", "wolryul"],                       # 표 묶음은 학파와 상관없이 같다
     ["--export-tables", "--json"],
+    ["--data-files", "--export-tables"],
+    ["--data-files", "--birth", "1990-01-01 10:00"],
     ["--export-tables", "--birth", ""],
     ["--year-fortune", "2026", "--janggan", "wolryul"],
     ["--birth", "1990-06-15 12:50", "--gender", "M", "--zone", "Asia/Tokyo", "--tz", "9"],   # --tz 9여도 한국 밖 시간대면 경도가 필요하다
@@ -517,7 +516,7 @@ def test_small_outputs():                                  # 이중 입묘·격�
 
 
 def test_quadrant_matches_doc():                           # 32번 §5-2 4분면 표 = saju_calc.QUADRANT
-    sec = open(os.path.join(ROOT, "references/32_injong.md"), encoding="utf-8").read().split("### 5-2.")[1].split("\n\n```")[0]
+    sec = F.read_ref("32_injong.md").split("### 5-2.")[1].split("\n\n```")[0]
     rows = [[c.strip().replace("**", "") for c in l.strip().strip("|").split("|")] for l in sec.splitlines() if l.startswith("| **")]
     got = {(r[0], st): cell for r in rows for st, cell in zip(("활", "전", "장"), r[1:])}
     assert got == S.QUADRANT
@@ -669,8 +668,7 @@ def test_export_tables():
     ("丁", "酉", "甲庚丙", "三秋丁火，退气柔弱，耑用甲木"),
 ])
 def test_johu_fixed_months(g, z, order, quote):
-    with open(os.path.join(ROOT, "references", "johu_wonmun.json"), encoding="utf-8") as f:
-        e = json.load(f)["table"][g][z]
+    e = F.johu_table()[g][z]
     assert "".join(e["order"]) == order
     assert quote in e["quote"]
 
@@ -693,8 +691,7 @@ JOHU_PINNED = {
 
 
 def test_johu_orders_pinned():
-    with open(os.path.join(ROOT, "references", "johu_wonmun.json"), encoding="utf-8") as f:
-        table = json.load(f)["table"]
+    table = F.johu_table()
     got = {g: " ".join("".join(table[g][z]["order"]) for z in S.MONTH_ZHI) for g in S.GAN}
     assert got == JOHU_PINNED
 
@@ -772,8 +769,7 @@ def test_inyeon_counts_by_doc():                            # 33번 §4-1·§5-4
 
 def test_johu_lookup_points_to_month_section():
     """조후 출력은 json 취용 순서와, 01~10번에서 그 달 절·요약 매트릭스만 읽을 줄 범위를 낸다 — 120개월 전부."""
-    with open(os.path.join(ROOT, "references", "johu_wonmun.json"), encoding="utf-8") as f:
-        table = json.load(f)["table"]
+    table = F.johu_table()
     for g in S.GAN:
         path = os.path.join(ROOT, "references", S.GUNGBOK_FILE[g])
         with open(path, encoding="utf-8") as f:
@@ -804,7 +800,7 @@ def test_mulsang_pairs_point_to_doc_headings():
     mp = d["물상 쌍"]
     keys = list(mp)
     assert len(keys) == 6 and all("일간" in k for k in keys[:3]) and not any("일간" in k for k in keys[3:])
-    lines = open(os.path.join(S.REF_DIR, S.MULSANG_DOC), encoding="utf-8").read().split("\n")
+    lines = F.read_ref(S.MULSANG_DOC).split("\n")
     for k, v in mp.items():
         m = re.match(r"38_mulsang\.md (\d+)~(\d+)줄 \((.·.)\)$", v)
         assert m, v
@@ -928,11 +924,7 @@ def test_day_spec_today_and_errors():
 # ── 상신(相神) 고리 — references/39_sangsin.md ───────────────────────
 
 def _corpus():
-    out = {}
-    for l in open(os.path.join(ROOT, "references", "24_japyeong_cases.md"), encoding="utf-8"):
-        m = re.match(r"^### (\S+)\. .*?〔(.+?)〕", l)
-        if m: out[m.group(1)] = m.group(2).split()
-    return out
+    return {name: ps for _, name, ps in F.corpus_cases()}
 
 
 def _chain_ids(ps):
@@ -1174,13 +1166,37 @@ def test_yupa_without_or_broken_data(monkeypatch, tmp_path):
     assert "topics.json 없음" in S.yupa_contrast(ps)["안내"] and "안내" in S.yupa_full(ps) and "안내" in S.samyeong_ilju(ps)
     other = tmp_path / "part"
     (other / "jogak").mkdir(parents=True)
-    src = os.path.join(ROOT, "references", "jogak")
     for n in ("topics.json", "japyeong.json", "seorak.json", "sunwoon.json"):
-        (other / "jogak" / n).write_text(open(os.path.join(src, n), encoding="utf-8").read(), encoding="utf-8")
+        (other / "jogak" / n).write_text(F.read_ref(f"jogak/{n}"), encoding="utf-8")
     (other / "jogak" / "maengpa.json").write_text("404: Not Found", encoding="utf-8")
     monkeypatch.setattr(S, "REF_DIR", str(other))
     out = S.yupa_contrast("壬戌 己酉 甲子 丁卯".split())
     assert "maengpa.json" in out["안내"] and "samyeong.json" in out["안내"] and len(out) > 1
+
+
+def test_broken_data_file_keeps_calculating(monkeypatch, tmp_path):
+    """내려받다 깨진 자료(404 글 등)가 있어도 그 항목만 안내로 바뀌고 나머지 계산은 돈다."""
+    for n in S.DATA_FILES:
+        (tmp_path / n).parent.mkdir(exist_ok=True)
+        (tmp_path / n).write_text("404: Not Found", encoding="utf-8")
+    monkeypatch.setattr(S, "REF_DIR", str(tmp_path))
+    d = S.analyze_pillars(EX.split())
+    assert "johu_wonmun.json 없음" in d["조후"]["취용 순서"] and d["격 후보"]["후보"]
+
+
+def test_data_files_cover_what_is_read(monkeypatch):
+    """--data-files 목록이 계산기가 실제로 여는 자료와 같다 — 로더가 이 목록만 받는다. 01~10번은 필요한 것만 따로 받는다."""
+    assert run_cli("--data-files").split() == list(S.DATA_FILES)
+    assert all(os.path.exists(os.path.join(S.REF_DIR, n)) for n in S.DATA_FILES)
+    seen, real = set(), open
+    def spy(path, *a, **k):
+        rel = os.path.relpath(str(path), S.REF_DIR)
+        if not rel.startswith(".."): seen.add(rel.replace(os.sep, "/"))
+        return real(path, *a, **k)
+    monkeypatch.setattr(S, "_REF_JSON", {}); monkeypatch.setattr(S, "_JOGAK", {})
+    monkeypatch.setattr(S, "open", spy, raising=False)
+    S.analyze_pillars(EX.split(), "F")
+    assert seen - set(S.GUNGBOK_FILE.values()) == set(S.DATA_FILES)
 
 
 def test_yupa_cli():

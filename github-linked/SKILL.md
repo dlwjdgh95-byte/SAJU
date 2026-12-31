@@ -48,10 +48,9 @@ description: "사주·명리 해석(격국·조후·강약·합충·신살·운�
 ```bash
 R=https://raw.githubusercontent.com/dlwjdgh95-byte/SAJU/main
 mkdir -p saju/scripts saju/references/jogak && cd saju
-curl -sSL -o scripts/saju_calc.py $R/scripts/saju_calc.py
-# 스크립트가 줄 범위를 함께 내도록 자주 쓰는 자료를 옆에 둔다 (없으면 범위 없이 항목 이름만 나온다)
-for f in johu_wonmun.json sangsin.json 38_mulsang.md; do curl -fsSL -o references/$f $R/references/$f; done
-for f in topics.json wolli.json johu.json japyeong.json seorak.json jeokcheon.json samyeong.json samyeong_iron.json samyeong_yukchin.json samyeong_sinsal.json samyeong_ilju.json yeonhae.json yeonhae_iron.json mulsang.json sunwoon.json maengpa.json; do curl -fsSL -o references/jogak/$f $R/references/jogak/$f; done   # 유파 대조·육친·원리
+curl -fsSL -o scripts/saju_calc.py $R/scripts/saju_calc.py
+# 스크립트가 읽는 자료(조후·상신·물상·유파 조각)를 옆에 둔다. 목록은 스크립트가 낸다
+for f in $(python3 scripts/saju_calc.py --data-files); do curl -fsSL -o references/$f $R/references/$f; done
 pip install ephem korean-lunar-calendar tzdata --break-system-packages   # 최초 1회
 python3 scripts/saju_calc.py --birth "1999-11-25 20:00" --gender M
 python3 scripts/saju_calc.py --pillars "己卯 乙亥 辛巳 戊戌"
